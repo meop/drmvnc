@@ -25,6 +25,10 @@ pub struct Config {
     #[arg(short, long, default_value = "0.0.0.0")]
     pub listen: String,
 
+    /// Allow one viewer at a time and refuse the rest, instead of every viewer sharing the screen
+    #[arg(long)]
+    pub single_viewer: bool,
+
     /// File holding the VNC password (its first line; VNC uses 8 characters). No password if
     /// omitted.
     #[arg(long)]

@@ -301,6 +301,53 @@ fn keysym_to_linux_key(keysym: u32) -> Option<u16> {
         0x002f => KEY_SLASH,      // /
         0x003f => KEY_SLASH,      // ?
 
+        // Editing and misc
+        0xff20 => KEY_COMPOSE, // Multi_key
+        0xff65 => KEY_UNDO,
+        0xff66 => KEY_REDO,
+        0xff68 => KEY_FIND,
+        0xff69 => KEY_CANCEL,
+        0xff6a => KEY_HELP,
+        0xffac => KEY_KPCOMMA, // KP_Separator
+        0xff80 => KEY_SPACE,   // KP_Space
+        0xff89 => KEY_TAB,     // KP_Tab
+
+        // Japanese and Korean keyboards
+        0xff22 => KEY_MUHENKAN,
+        0xff23 => KEY_HENKAN,
+        0xff27 => KEY_KATAKANAHIRAGANA,
+        0xff2a => KEY_ZENKAKUHANKAKU,
+        0xff31 => KEY_HANGEUL,
+        0xff34 => KEY_HANJA,
+        0x00a5 => KEY_YEN,
+
+        // Media, browser and power keys (XF86 keysyms)
+        0x1008ff02 => KEY_BRIGHTNESSUP,
+        0x1008ff03 => KEY_BRIGHTNESSDOWN,
+        0x1008ff11 => KEY_VOLUMEDOWN,
+        0x1008ff12 => KEY_MUTE,
+        0x1008ff13 => KEY_VOLUMEUP,
+        0x1008ff14 => KEY_PLAYPAUSE,
+        0x1008ff15 => KEY_STOPCD,
+        0x1008ff16 => KEY_PREVIOUSSONG,
+        0x1008ff17 => KEY_NEXTSONG,
+        0x1008ff18 => KEY_HOMEPAGE,
+        0x1008ff19 => KEY_MAIL,
+        0x1008ff1b => KEY_SEARCH,
+        0x1008ff1d => KEY_CALC,
+        0x1008ff26 => KEY_BACK,
+        0x1008ff27 => KEY_FORWARD,
+        0x1008ff29 => KEY_REFRESH,
+        0x1008ff2a => KEY_POWER,
+        0x1008ff2b => KEY_WAKEUP,
+        0x1008ff2c => KEY_EJECTCD,
+        0x1008ff2f => KEY_SLEEP,
+        0x1008ff30 => KEY_BOOKMARKS,
+        0x1008ff31 => KEY_PAUSECD,
+        0x1008ff33 => KEY_COMPUTER,
+        0x1008ff5d => KEY_FILE,
+        0x1008ffb2 => KEY_MICMUTE,
+
         _ => return None,
     };
 
@@ -315,7 +362,10 @@ mod tests {
     /// dropped them: every keysym the map knows must land on a registered code.
     #[test]
     fn every_mapped_key_is_registered() {
-        for keysym in (0x20..=0x7e).chain(0xfe00..=0xffff) {
+        for keysym in (0x20..=0xff)
+            .chain(0xfe00..=0xffff)
+            .chain(0x1008ff00..=0x1008ffff)
+        {
             if let Some(code) = keysym_to_linux_key(keysym) {
                 assert!(
                     (1..=MAX_KEY).contains(&code) && Key::from_code(code).is_ok(),

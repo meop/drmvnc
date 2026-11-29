@@ -44,6 +44,7 @@ impl Server {
         listen: IpAddr,
         port: u16,
         password: Option<&str>,
+        shared: bool,
         handler: Box<dyn Handler>,
     ) -> Result<Self> {
         let screen = unsafe {
@@ -80,7 +81,14 @@ impl Server {
             set_bgrx(s);
             s.desktopName = name.as_ptr();
             s.screenData = (&mut *state as *mut State).cast::<c_void>();
-            s.alwaysShared = 1;
+            // Shared: every viewer sees and drives the same screen, whatever the client asks.
+            // Single viewer: a second one is refused while the first is connected.
+            if shared {
+                s.alwaysShared = 1;
+            } else {
+                s.neverShared = 1;
+                s.dontDisconnect = 1;
+            }
             s.ptrAddEvent = Some(on_pointer);
             s.kbdAddEvent = Some(on_key);
             s.newClientHook = Some(on_new_client);
