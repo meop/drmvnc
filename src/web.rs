@@ -81,6 +81,7 @@ mod tests {
     #[test]
     fn the_start_page_opens_novnc_on_the_vnc_port() {
         assert!(INDEX.contains("novnc/vnc.html?autoconnect=true"));
-        assert!(INDEX.contains("port=$PORT"));
+        assert!(INDEX.contains("\"$PORT\""));
+        assert!(INDEX.contains("get(\"port\")"));
     }
 }

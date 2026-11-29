@@ -1,5 +1,6 @@
-<!-- drmvnc's page for viewers in a browser: it opens noVNC on this host's VNC port. LibVNCServer's HTTP server
-     substitutes $PORT in files ending in .vnc. -->
+<!-- drmvnc's page for viewers in a browser: it opens noVNC on this host's VNC port, or on ?port= where a forward puts
+     the VNC port elsewhere (http://metal.lan:58002/?port=59002). LibVNCServer's HTTP server substitutes $PORT in files
+     ending in .vnc. -->
 <!DOCTYPE html>
 <html>
 <head>
@@ -10,7 +11,11 @@
   if (host.indexOf(":") !== -1 && host.charAt(0) !== "[") {
     host = "[" + host + "]";
   }
-  document.location.replace("novnc/vnc.html?autoconnect=true&resize=scale&host=" + host + "&port=$PORT");
+  var port = new URLSearchParams(document.location.search).get("port");
+  if (!/^[0-9]{1,5}$/.test(port || "")) {
+    port = "$PORT";
+  }
+  document.location.replace("novnc/vnc.html?autoconnect=true&resize=scale&host=" + host + "&port=" + port);
 </script>
 </head>
 <body>

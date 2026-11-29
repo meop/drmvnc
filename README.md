@@ -99,17 +99,17 @@ drmvnc [--port 5900] [--listen 0.0.0.0] [--password-file FILE] [--sharing takeov
        [--web] [--web-port 5800] [--fps N] [--monitor CONNECTOR] [--device /dev/dri/cardN]
 ```
 
-| Option            | Meaning                                                                                                                                                                                       |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--port`          | VNC port, 5900 by default                                                                                                                                                                     |
-| `--listen`        | address to listen on; `0.0.0.0`, the default, is every IPv4 and IPv6 address                                                                                                                  |
-| `--password-file` | file whose first line is the VNC password. VNC passwords are 8 characters; longer ones are cut by clients. Without one, anyone who can reach the port gets the screen                         |
-| `--sharing`       | `takeover`, the default: a new viewer disconnects the others, as with RDP. `shared`: every viewer sees and drives the same screen. `single`: later viewers are refused while one is connected |
-| `--web`           | serve noVNC, built into drmvnc, so a browser opens the screen at `http://<host>:5800/`                                                                                                        |
-| `--web-port`      | HTTP port for `--web`, 5800 by default; noVNC then connects to the VNC port                                                                                                                   |
-| `--fps`           | most frames per second captured while a viewer is connected: the monitor's refresh rate by default, up to 60, or 30 where it is unknown                                                       |
-| `--monitor`       | the monitor to show, by its connector name (as `HDMI-A-1` or `DP-1`); the first one showing by default                                                                                        |
-| `--device`        | a DRM card or fbdev device; the first card showing something by default                                                                                                                       |
+| Option            | Meaning                                                                                                                                                                                                        |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--port`          | VNC port, 5900 by default                                                                                                                                                                                      |
+| `--listen`        | address to listen on; `0.0.0.0`, the default, is every IPv4 and IPv6 address                                                                                                                                   |
+| `--password-file` | file whose first line is the VNC password. VNC passwords are 8 characters; longer ones are cut by clients. Without one, anyone who can reach the port gets the screen                                          |
+| `--sharing`       | `takeover`, the default: a new viewer disconnects the others, as with RDP. `shared`: every viewer sees and drives the same screen. `single`: later viewers are refused while one is connected                  |
+| `--web`           | serve noVNC, built into drmvnc, so a browser opens the screen at `http://<host>:5800/`                                                                                                                         |
+| `--web-port`      | HTTP port for `--web`, 5800 by default; noVNC then connects to the VNC port. Behind a port forward, add the forwarded VNC port to the address: `http://<host>:<forwarded web port>/?port=<forwarded VNC port>` |
+| `--fps`           | most frames per second captured while a viewer is connected: the monitor's refresh rate by default, up to 60, or 30 where it is unknown                                                                        |
+| `--monitor`       | the monitor to show, by its connector name (as `HDMI-A-1` or `DP-1`); the first one showing by default                                                                                                         |
+| `--device`        | a DRM card or fbdev device; the first card showing something by default                                                                                                                                        |
 
 drmvnc logs at info level by default: viewers connecting and leaving, and the screen changing. `RUST_LOG=debug` adds
 LibVNCServer's own notes and, every 10 seconds while viewers are connected, how long captures take and how much changed.
