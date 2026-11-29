@@ -11,7 +11,7 @@ cargo fmt --all
 cargo clippy --all-targets -- -D warnings
 ```
 
-Markdown is formatted with `deno fmt --line-width 120`.
+Markdown is formatted with dprint: `dprint fmt`, settings in `dprint.json`; CI runs `dprint check`.
 
 The build needs cmake, clang (bindgen) and the headers of libdrm, EGL and GLES, and the LibVNCServer submodule checked
 out (`git submodule update --init`). On a host without them, build in a distro container that has them.
