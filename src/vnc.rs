@@ -8,6 +8,7 @@ use std::ptr;
 use anyhow::{bail, Result};
 use libvncserver_sys as rfb;
 
+use crate::config::Sharing;
 use crate::frame_diff::DirtyRect;
 
 /// What the server hands its callbacks to.
@@ -45,7 +46,7 @@ impl Server {
         listen: IpAddr,
         port: u16,
         password: Option<&str>,
-        shared: bool,
+        sharing: Sharing,
         handler: Box<dyn Handler>,
     ) -> Result<Self> {
         let screen = unsafe {
@@ -82,13 +83,14 @@ impl Server {
             set_bgrx(s);
             s.desktopName = name.as_ptr();
             s.screenData = (&mut *state as *mut State).cast::<c_void>();
-            // Shared: every viewer sees and drives the same screen, whatever the client asks.
-            // Single viewer: a second one is refused while the first is connected.
-            if shared {
-                s.alwaysShared = 1;
-            } else {
-                s.neverShared = 1;
-                s.dontDisconnect = 1;
+            // Whatever share flag the client sends, the server's mode decides.
+            match sharing {
+                Sharing::Takeover => s.neverShared = 1,
+                Sharing::Shared => s.alwaysShared = 1,
+                Sharing::Single => {
+                    s.neverShared = 1;
+                    s.dontDisconnect = 1;
+                }
             }
             s.ptrAddEvent = Some(on_pointer);
             s.kbdAddEvent = Some(on_key);

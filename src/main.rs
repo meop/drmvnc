@@ -246,7 +246,7 @@ fn main() -> Result<()> {
         listen,
         config.port,
         password.as_deref(),
-        !config.single_viewer,
+        config.sharing,
         Box::new(InputHandler {
             inputs: inputs.clone(),
         }),

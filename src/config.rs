@@ -1,6 +1,17 @@
 use std::path::PathBuf;
 
-use clap::Parser;
+use clap::{Parser, ValueEnum};
+
+/// How viewers share the screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum Sharing {
+    /// The newest viewer takes over and the others are disconnected, as with RDP
+    Takeover,
+    /// Every viewer sees and drives the same screen
+    Shared,
+    /// The first viewer keeps the screen and later ones are refused
+    Single,
+}
 
 #[derive(Parser, Debug)]
 #[command(
@@ -25,9 +36,9 @@ pub struct Config {
     #[arg(short, long, default_value = "0.0.0.0")]
     pub listen: String,
 
-    /// Allow one viewer at a time and refuse the rest, instead of every viewer sharing the screen
-    #[arg(long)]
-    pub single_viewer: bool,
+    /// What a new viewer does while another is connected
+    #[arg(long, value_enum, default_value_t = Sharing::Takeover)]
+    pub sharing: Sharing,
 
     /// File holding the VNC password (its first line; VNC uses 8 characters). No password if
     /// omitted.
