@@ -1,6 +1,6 @@
 [package]
 name = "drmvnc"
-version = "0.2.2"
+version = "0.2.3"
 edition = "2021"
 description = "A VNC server for the physical screen, below any desktop session"
 license = "MIT"
@@ -12,7 +12,7 @@ drm-ffi = "0.9"
 drm-fourcc = "2.2"
 rustix = { version = "0.38", features = ["mm"] }
 input-linux = "0.7"
-clap = { version = "4", features = ["derive"] }
+clap = { version = "4", features = ["derive", "env"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 anyhow = "1"

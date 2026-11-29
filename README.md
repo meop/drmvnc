@@ -95,21 +95,27 @@ delay.
 ## Usage
 
 ```
-drmvnc [--port 5900] [--listen 0.0.0.0] [--password-file FILE] [--sharing shared|takeover|single]
+drmvnc [--port 5900] [--listen 0.0.0.0] [--password-file FILE] [--sharing client|shared|takeover|single]
        [--web] [--web-port 5800] [--fps N] [--monitor CONNECTOR] [--device /dev/dri/cardN]
 ```
 
-| Option            | Meaning                                                                                                                                                                                                                                                                                                |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--port`          | VNC port, 5900 by default                                                                                                                                                                                                                                                                              |
-| `--listen`        | address to listen on; `0.0.0.0`, the default, is every IPv4 and IPv6 address                                                                                                                                                                                                                           |
-| `--password-file` | file whose first line is the VNC password. VNC passwords are 8 characters; longer ones are cut by clients. Without one, anyone who can reach the port gets the screen                                                                                                                                  |
-| `--sharing`       | `shared`, the default: every viewer sees and drives the same screen. `takeover`: a new viewer disconnects the others, as with RDP; VNC viewers reconnect by themselves when dropped, so two of them keep taking the screen from each other. `single`: later viewers are refused while one is connected |
-| `--web`           | serve noVNC, built into drmvnc, so a browser opens the screen at `http://<host>:5800/`                                                                                                                                                                                                                 |
-| `--web-port`      | HTTP port for `--web`, 5800 by default; noVNC then connects to the VNC port. Behind a port forward, add the forwarded VNC port to the address: `http://<host>:<forwarded web port>/?port=<forwarded VNC port>`                                                                                         |
-| `--fps`           | most frames per second captured while a viewer is connected: the monitor's refresh rate by default, up to 60, or 30 where it is unknown                                                                                                                                                                |
-| `--monitor`       | the monitor to show, by its connector name (as `HDMI-A-1` or `DP-1`); the first one showing by default                                                                                                                                                                                                 |
-| `--device`        | a DRM card or fbdev device; the first card showing something by default                                                                                                                                                                                                                                |
+| Option            | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--port`          | VNC port, 5900 by default                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `--listen`        | address to listen on; `0.0.0.0`, the default, is every IPv4 and IPv6 address                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `--password-file` | file whose first line is the VNC password. VNC passwords are 8 characters; longer ones are cut by clients. Without one, anyone who can reach the port gets the screen                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `--sharing`       | Each VNC viewer asks to share the screen or to have it to itself. `client`, the default and TightVNC's: the viewer's request decides, and one asking for the screen to itself disconnects the others. `client-refuse`: the same, but such a viewer is refused while others are connected. `shared`: every viewer shares, whatever it asks (TightVNC's `AlwaysShared`). `takeover`: a new viewer disconnects the others (`NeverShared`); macOS Screen Sharing reconnects by itself when dropped, so it takes the screen straight back. `single`: later viewers are refused while one is connected (`NeverShared` without `DisconnectClients`) |
+| `--web`           | serve noVNC, built into drmvnc, so a browser opens the screen at `http://<host>:5800/`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `--web-port`      | HTTP port for `--web`, 5800 by default; noVNC then connects to the VNC port. Behind a port forward, add the forwarded VNC port to the address: `http://<host>:<forwarded web port>/?port=<forwarded VNC port>`                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `--fps`           | most frames per second captured while a viewer is connected: the monitor's refresh rate by default, up to 60, or 30 where it is unknown                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `--monitor`       | the monitor to show, by its connector name (as `HDMI-A-1` or `DP-1`); the first one showing by default                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `--device`        | a DRM card or fbdev device; the first card showing something by default                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+
+Every option can also come from the environment, as `DRMVNC_<OPTION>`: `DRMVNC_SHARING=shared`, `DRMVNC_WEB=true`. A
+systemd drop-in sets them without changing the unit.
+
+Every option can also come from the environment, as `DRMVNC_<OPTION>`: `DRMVNC_SHARING=shared`, `DRMVNC_WEB=true`. A
+systemd drop-in sets them without changing the unit.
 
 drmvnc logs at info level by default: viewers connecting and leaving, and the screen changing. `RUST_LOG=debug` adds
 LibVNCServer's own notes and, every 10 seconds while viewers are connected, how long captures take and how much changed.
@@ -117,23 +123,27 @@ Add `Environment=RUST_LOG=debug` to the unit to see them in the journal.
 
 ## Not yet supported
 
-Planned, roughly from easiest to hardest:
+What common VNC viewers use and drmvnc lacks:
 
-- **Encryption.** LibVNCServer can speak TLS (VeNCrypt) with OpenSSL or GnuTLS compiled in, and certificates to manage.
-  macOS Screen Sharing would not use it; TigerVNC and Remmina would.
-- **Large cursors.** A cursor shape has to fit LibVNCServer's 32 KB update buffer, about 80x80 pixels once cropped to
-  its visible part; a larger one (a big accessibility cursor, or a high scale factor) is not sent, and viewers draw
-  their own.
-- **Keyboard layouts.** Keys map by US positions. A viewer on another layout sends characters, like `é`, that need the
-  host's layout to place; libxkbcommon could map them.
-- **All monitors as one desktop.** One monitor is shown at a time (`--monitor` picks it). Showing them side by side
-  needs the desktop's logical layout and scaling, which the kernel does not know.
+- **Clipboard.** Copy and paste needs a helper inside the session on the monitor, following it from session to session:
+  GNOME offers background programs only Mutter's private remote desktop interface for the clipboard, and KWin a
+  data-control protocol of its own.
+- **All monitors as one screen.** One monitor is shown at a time (`--monitor` picks it). Placing them side by side is
+  easy; mapping the pointer needs the desktop's logical layout and scaling, which only the compositor knows.
+- **Keyboard layouts.** Viewers send characters, which drmvnc places by US key positions. drmvnc sits below the
+  sessions, so it cannot tell which layout the session on the monitor uses. The QEMU extension, where viewers send
+  physical key positions (TigerVNC, noVNC, Remmina), would avoid the question, but LibVNCServer's server side does not
+  support it.
+- **Encryption.** LibVNCServer can speak TLS (VeNCrypt) with OpenSSL or GnuTLS compiled in; TigerVNC and Remmina would
+  use it, macOS Screen Sharing would not.
+- **Large cursors.** A cursor shape has to fit LibVNCServer's 32 KB update buffer, about 80x80 pixels once cropped; a
+  larger one is not sent, and viewers draw their own.
 - **Overlay planes.** A window the compositor scans out on an overlay plane (fullscreen video or games, more often on
-  KWin) is missing from the frame. libdrmtap composes planes through its lower-level packet API, which has no safe Rust
-  wrapper yet.
-- **Clipboard.** Each Wayland session keeps its own clipboard, so copy and paste needs a helper inside the logged-in
-  session talking to drmvnc.
-- **Video encoding.** VNC and LibVNCServer have no H.264; for GPU-encoded video, use RDP.
+  KWin) is missing from the frame; libdrmtap composes planes only through its lower-level packet API.
+
+Not planned, since only TightVNC's own viewer uses them: file transfer (and running as root, it would open every file to
+any viewer), a separate view-only password, asking the person at the desk to accept a viewer. VNC has no H.264; for
+GPU-encoded video, use RDP.
 
 macOS Screen Sharing negotiates the oldest protocol version (3.3) and zlib with any non-Apple server, so it is slower
 than viewers that use Tight with JPEG, like TigerVNC, RealVNC or noVNC through `--web`.

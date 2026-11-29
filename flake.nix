@@ -60,8 +60,8 @@
               description = "File whose first line is the VNC password, readable by root. Without one, anyone who can reach the port gets the screen.";
             };
             sharing = lib.mkOption {
-              type = lib.types.enum [ "takeover" "shared" "single" ];
-              default = "shared";
+              type = lib.types.enum [ "client" "client-refuse" "takeover" "shared" "single" ];
+              default = "client";
               description = "What a new viewer does while another is connected.";
             };
             web = lib.mkOption {

@@ -102,15 +102,10 @@ impl Server {
             set_bgrx(s);
             s.desktopName = name.as_ptr();
             s.screenData = (&mut *state as *mut State).cast::<c_void>();
-            // Whatever share flag the client sends, the server's mode decides.
-            match sharing {
-                Sharing::Takeover => s.neverShared = 1,
-                Sharing::Shared => s.alwaysShared = 1,
-                Sharing::Single => {
-                    s.neverShared = 1;
-                    s.dontDisconnect = 1;
-                }
-            }
+            let flags = sharing_flags(sharing);
+            s.alwaysShared = rfb::rfbBool::from(flags.always_shared);
+            s.neverShared = rfb::rfbBool::from(flags.never_shared);
+            s.dontDisconnect = rfb::rfbBool::from(flags.dont_disconnect);
             s.ptrAddEvent = Some(on_pointer);
             s.kbdAddEvent = Some(on_key);
             s.newClientHook = Some(on_new_client);
@@ -302,6 +297,29 @@ impl Drop for Server {
     }
 }
 
+/// LibVNCServer's three sharing flags, TightVNC's AlwaysShared, NeverShared and (inverted) DisconnectClients.
+#[derive(Debug, PartialEq)]
+struct SharingFlags {
+    always_shared: bool,
+    never_shared: bool,
+    dont_disconnect: bool,
+}
+
+fn sharing_flags(sharing: Sharing) -> SharingFlags {
+    let (always_shared, never_shared, dont_disconnect) = match sharing {
+        Sharing::Client => (false, false, false),
+        Sharing::ClientRefuse => (false, false, true),
+        Sharing::Shared => (true, false, false),
+        Sharing::Takeover => (false, true, false),
+        Sharing::Single => (false, true, true),
+    };
+    SharingFlags {
+        always_shared,
+        never_shared,
+        dont_disconnect,
+    }
+}
+
 /// Pixels as capture writes them: 32 bits, blue in the low byte (BGRX in memory).
 fn set_bgrx(s: &mut rfb::_rfbScreenInfo) {
     s.serverFormat.redShift = 16;
@@ -347,4 +365,30 @@ unsafe extern "C" fn on_client_gone(cl: rfb::rfbClientPtr) {
     let st = state(cl);
     st.clients = st.clients.saturating_sub(1);
     st.handler.client_gone(&host(cl));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each mode is one of TightVNC's settings: (AlwaysShared, NeverShared, DisconnectClients).
+    #[test]
+    fn modes_are_tightvncs_settings() {
+        let tightvnc = |always, never, disconnect: bool| SharingFlags {
+            always_shared: always,
+            never_shared: never,
+            dont_disconnect: !disconnect,
+        };
+        assert_eq!(sharing_flags(Sharing::Client), tightvnc(false, false, true));
+        assert_eq!(
+            sharing_flags(Sharing::ClientRefuse),
+            tightvnc(false, false, false)
+        );
+        assert_eq!(sharing_flags(Sharing::Shared), tightvnc(true, false, true));
+        assert_eq!(
+            sharing_flags(Sharing::Takeover),
+            tightvnc(false, true, true)
+        );
+        assert_eq!(sharing_flags(Sharing::Single), tightvnc(false, true, false));
+    }
 }
