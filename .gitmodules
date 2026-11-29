@@ -1,3 +1,6 @@
 [submodule "crates/libvncserver-sys/libvncserver"]
 	path = crates/libvncserver-sys/libvncserver
 	url = https://github.com/LibVNC/libvncserver.git
+[submodule "crates/libvncserver-sys/libjpeg-turbo"]
+	path = crates/libvncserver-sys/libjpeg-turbo
+	url = https://github.com/libjpeg-turbo/libjpeg-turbo.git

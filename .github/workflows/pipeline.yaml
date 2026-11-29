@@ -52,7 +52,7 @@ jobs:
         with:
           submodules: true
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y cmake clang libclang-dev libdrm-dev libegl-dev libgles-dev libseccomp-dev libcap-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y cmake nasm clang libclang-dev libdrm-dev libegl-dev libgles-dev libseccomp-dev libcap-dev pkg-config
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -89,7 +89,7 @@ jobs:
         with:
           submodules: true
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y cmake clang libclang-dev libdrm-dev libegl-dev libgles-dev libseccomp-dev libcap-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y cmake nasm clang libclang-dev libdrm-dev libegl-dev libgles-dev libseccomp-dev libcap-dev pkg-config
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -120,6 +120,7 @@ jobs:
           cp target/${{ matrix.target }}/release/drmvnc dist/$ARTIFACT/
           cp LICENSE README.md contrib/drmvnc.service dist/$ARTIFACT/
           cp crates/libvncserver-sys/libvncserver/COPYING dist/$ARTIFACT/COPYING.LibVNCServer
+          cp crates/libvncserver-sys/libjpeg-turbo/LICENSE.md dist/$ARTIFACT/LICENSE.libjpeg-turbo.md
           tar -czf dist/$ARTIFACT.tar.gz -C dist $ARTIFACT
       - name: Upload artifact
         if: env.RELEASE == 'true'

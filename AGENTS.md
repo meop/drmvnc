@@ -13,8 +13,9 @@ cargo clippy --all-targets -- -D warnings
 
 Markdown is formatted with dprint: `dprint fmt`, settings in `dprint.json`; CI runs `dprint check`.
 
-The build needs cmake, clang (bindgen) and the headers of libdrm, EGL and GLES, and the LibVNCServer submodule checked
-out (`git submodule update --init`). On a host without them, build in a distro container that has them.
+The build needs cmake, nasm (libjpeg-turbo's SIMD), clang (bindgen) and the headers of libdrm, EGL and GLES, and the
+LibVNCServer submodule checked out (`git submodule update --init`). On a host without them, build in a distro container
+that has them.
 
 ## Comments
 
@@ -31,9 +32,9 @@ Update `README.md` when user-visible behavior changes: an option, the unit, what
 
 ## What comes from the host
 
-Everything is compiled in except glibc, libgcc, libdrm, and EGL/GLES, which libdrmtap loads at runtime because they are
-the graphics driver. CI's release build checks the binary's shared libraries against that list. A new dependency is
-compiled in from a pinned source, not linked from the host.
+Everything is compiled in (LibVNCServer, libjpeg-turbo, zlib, libdrmtap) except glibc, libgcc, libdrm, and EGL/GLES,
+which libdrmtap loads at runtime because they are the graphics driver. CI's release build checks the binary's shared
+libraries against that list. A new dependency is compiled in from a pinned source, not linked from the host.
 
 The release binaries include LibVNCServer (GPL-2.0-or-later), so they are distributed under the GPL and ship its
 `COPYING`; drmvnc's own code is MIT.
@@ -64,7 +65,7 @@ secrets. Never create the tag by hand.
 | `src/kms/card.rs`         | opening a DRM card                                                                                                                                                                                                                                                                 |
 | `src/input/keyboard.rs`   | the virtual keyboard: X11 keysyms to Linux key codes, and the Shift tap that wakes the screen                                                                                                                                                                                      |
 | `src/input/pointer.rs`    | the virtual absolute mouse: buttons, wheels, positions scaled to the device's range                                                                                                                                                                                                |
-| `crates/libvncserver-sys` | LibVNCServer 0.9.15 from the `libvncserver` submodule, built by cmake as a static library with zlib (from `libz-sys`), without TLS or crypto libraries, and bindgen's bindings to `rfb/rfb.h`                                                                                      |
+| `crates/libvncserver-sys` | LibVNCServer 0.9.15 from the `libvncserver` submodule, built by cmake as a static library with zlib (from `libz-sys`) and libjpeg-turbo 3.2.1 from the `libjpeg-turbo` submodule (static, SIMD required), without TLS or crypto libraries, and bindgen's bindings to `rfb/rfb.h`   |
 | `flake.nix`               | the Nix package, built from source with the submodules, its runpath pointing at NixOS's graphics driver, and the NixOS module `services.drmvnc`                                                                                                                                    |
 | `contrib/drmvnc.service`  | the systemd unit; the NixOS module in `flake.nix` sets up the same one                                                                                                                                                                                                             |
 

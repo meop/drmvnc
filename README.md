@@ -15,11 +15,11 @@ from the kernel's DRM/KMS output.
 | Part   | What it uses                                                                                                                                                                                                                                                                                                |
 | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Screen | [libdrmtap](https://github.com/rustdesk-org/libdrmtap) reads the framebuffer being scanned out to the monitor. Tiled and compressed GPU layouts (AMD, Intel, NVIDIA) are converted through EGL, and 10-bit and HDR formats are reduced to 8 bits. Plain linear framebuffers, as in VMs, are mapped directly |
-| VNC    | [LibVNCServer](https://github.com/LibVNC/libvncserver) 0.9.15, the server library GNOME's and Plasma's VNC servers use: ZRLE, Tight, Hextile, Zlib, desktop resizing, VNC password authentication                                                                                                           |
+| VNC    | [LibVNCServer](https://github.com/LibVNC/libvncserver) 0.9.15, the server library GNOME's and Plasma's VNC servers use: Tight with JPEG ([libjpeg-turbo](https://libjpeg-turbo.org) 3.2.1, with its SIMD encoders), ZRLE, Hextile, Zlib, desktop resizing, VNC password authentication                      |
 | Input  | A virtual keyboard and an absolute mouse through the kernel's `uinput`                                                                                                                                                                                                                                      |
 
-LibVNCServer, zlib and libdrmtap are compiled into the binary from pinned sources. The only libraries it loads from the
-system are glibc, libdrm and the graphics driver's EGL and GLES, which have to match the GPU and kernel.
+LibVNCServer, libjpeg-turbo, zlib and libdrmtap are compiled into the binary from pinned sources. The only libraries it
+loads from the system are glibc, libdrm and the graphics driver's EGL and GLES, which have to match the GPU and kernel.
 
 When the screen is blank or off, drmvnc taps Shift to wake it. When the screen changes size or mode, clients that can
 resize are told.
@@ -122,8 +122,8 @@ cd drmvnc
 cargo build --release
 ```
 
-Building needs cmake, clang (for bindgen), a C compiler, and the headers of libdrm, EGL and GLES. LibVNCServer comes
-from the `crates/libvncserver-sys/libvncserver` submodule, pinned to its 0.9.15 release.
+Building needs cmake, nasm (for libjpeg-turbo's SIMD), clang (for bindgen), a C compiler, and the headers of libdrm, EGL
+and GLES. LibVNCServer comes from the `crates/libvncserver-sys/libvncserver` submodule, pinned to its 0.9.15 release.
 
 ## Credits and licenses
 
@@ -132,5 +132,5 @@ drmvnc's own code is under the MIT license ([LICENSE](LICENSE)).
 
 The release binaries include LibVNCServer, which is under the GNU GPL version 2 or later, so the binaries as a whole are
 distributed under the GPL version 2 or later; its text ships beside them as `COPYING.LibVNCServer`. The corresponding
-source is this repository at the release's tag, with its submodule. libdrmtap is under the MIT license and zlib under
-the zlib license.
+source is this repository at the release's tag, with its submodule. libdrmtap is under the MIT license, zlib under the
+zlib license, and libjpeg-turbo under the IJG and BSD-style licenses.

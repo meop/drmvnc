@@ -18,7 +18,7 @@
           version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).package.version;
           src = self;
           cargoLock.lockFile = ./Cargo.lock;
-          nativeBuildInputs = with pkgs; [ cmake pkg-config rustPlatform.bindgenHook addDriverRunpath ];
+          nativeBuildInputs = with pkgs; [ cmake nasm pkg-config rustPlatform.bindgenHook addDriverRunpath ];
           buildInputs = with pkgs; [ libdrm libGL libglvnd libseccomp libcap ];
           # cmake is for LibVNCServer's build script, not a project of its own here
           dontUseCmakeConfigure = true;

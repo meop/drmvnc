@@ -3,7 +3,7 @@ name = "libvncserver-sys"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "LibVNCServer 0.9.15, compiled from its pinned release and linked statically, with zlib"
+description = "LibVNCServer 0.9.15, compiled from its pinned release and linked statically, with zlib and libjpeg-turbo"
 links = "vncserver"
 build = "build.rs"
 

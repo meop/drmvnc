@@ -1,6 +1,6 @@
 [package]
 name = "drmvnc"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 description = "A VNC server for the physical screen, below any desktop session"
 license = "MIT"
