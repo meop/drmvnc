@@ -13,8 +13,8 @@ cargo clippy --all-targets -- -D warnings
 
 Markdown is formatted with `deno fmt --line-width 120`.
 
-The build needs cmake, clang (bindgen) and libdrm's headers, and the LibVNCServer submodule checked out
-(`git submodule update --init`). On a host without them, build in a distro container that has them.
+The build needs cmake, clang (bindgen) and the headers of libdrm, EGL and GLES, and the LibVNCServer submodule checked
+out (`git submodule update --init`). On a host without them, build in a distro container that has them.
 
 ## Comments
 

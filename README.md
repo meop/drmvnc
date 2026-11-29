@@ -93,8 +93,8 @@ cd drmvnc
 cargo build --release
 ```
 
-Building needs cmake, clang (for bindgen), a C compiler, and libdrm's headers. LibVNCServer comes from the
-`crates/libvncserver-sys/libvncserver` submodule, pinned to its 0.9.15 release.
+Building needs cmake, clang (for bindgen), a C compiler, and the headers of libdrm, EGL and GLES. LibVNCServer comes
+from the `crates/libvncserver-sys/libvncserver` submodule, pinned to its 0.9.15 release.
 
 ## Credits and licenses
 

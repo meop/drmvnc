@@ -52,7 +52,7 @@ jobs:
         with:
           submodules: true
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y cmake clang libclang-dev libdrm-dev libseccomp-dev libcap-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y cmake clang libclang-dev libdrm-dev libegl-dev libgles-dev libseccomp-dev libcap-dev pkg-config
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -87,7 +87,7 @@ jobs:
         with:
           submodules: true
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y cmake clang libclang-dev libdrm-dev libseccomp-dev libcap-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y cmake clang libclang-dev libdrm-dev libegl-dev libgles-dev libseccomp-dev libcap-dev pkg-config
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
         with:
