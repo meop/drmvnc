@@ -49,6 +49,9 @@ impl Server {
         sharing: Sharing,
         handler: Box<dyn Handler>,
     ) -> Result<Self> {
+        // LibVNCServer's own notes (each encoding a client offers that it lacks, per-client statistics) are debug
+        // detail; its errors print regardless
+        unsafe { rfb::rfbLogEnable(c_int::from(tracing::enabled!(tracing::Level::DEBUG))) };
         let screen = unsafe {
             rfb::rfbGetScreen(
                 ptr::null_mut(),

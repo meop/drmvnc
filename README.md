@@ -105,8 +105,9 @@ drmvnc [--port 5900] [--listen 0.0.0.0] [--password-file FILE] [--sharing takeov
 | `--fps`           | most frames per second captured while a viewer is connected                                                                                                                                   |
 | `--device`        | a DRM card or fbdev device; the first card showing something by default                                                                                                                       |
 
-`RUST_LOG=debug` logs more. While viewers are connected, drmvnc logs every 10 seconds how long captures take and how
-much changed.
+drmvnc logs at info level by default: viewers connecting and leaving, and the screen changing. `RUST_LOG=debug` adds
+LibVNCServer's own notes and, every 10 seconds while viewers are connected, how long captures take and how much changed.
+Add `Environment=RUST_LOG=debug` to the unit to see them in the journal.
 
 ## Security
 

@@ -9,6 +9,9 @@ Type=exec
 ExecStart=/usr/local/bin/drmvnc --password-file /etc/drmvnc/password
 Restart=on-failure
 RestartSec=2
+# the graphics driver's shader cache, where the read-only system leaves it room
+CacheDirectory=drmvnc
+Environment=XDG_CACHE_HOME=/var/cache/drmvnc
 NoNewPrivileges=yes
 ProtectHome=yes
 ProtectSystem=strict

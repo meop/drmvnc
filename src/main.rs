@@ -223,7 +223,14 @@ fn wait_for_capture(config: &Config, inputs: &Inputs) -> Capture {
 }
 
 fn main() -> Result<()> {
-    tracing_subscriber::fmt::init();
+    // RUST_LOG sets the level, info by default; colors only on a terminal, not in the journal
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
+        )
+        .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout()))
+        .init();
     let config = Config::parse();
     check_permissions();
 
@@ -315,7 +322,7 @@ fn main() -> Result<()> {
     }
 }
 
-/// What a capture loop spent its time on, logged every 10 s while clients are connected.
+/// What a capture loop spent its time on, logged every 10 s at debug level while clients are connected.
 struct Stats {
     since: Instant,
     grabs: u32,
@@ -354,7 +361,7 @@ impl Stats {
             return;
         }
         if clients > 0 && self.grabs > 0 {
-            tracing::info!(
+            tracing::debug!(
                 "last {:.0}s: {} grabs, {:.1} ms each, {} changed ({} tiles), {:.0} ms serving",
                 elapsed.as_secs_f64(),
                 self.grabs,

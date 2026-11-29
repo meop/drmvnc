@@ -1,6 +1,6 @@
 [package]
 name = "drmvnc"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "A VNC server for the physical screen, below any desktop session"
 license = "MIT"
@@ -14,7 +14,7 @@ rustix = { version = "0.38", features = ["mm"] }
 input-linux = "0.7"
 clap = { version = "4", features = ["derive"] }
 tracing = "0.1"
-tracing-subscriber = "0.3"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 anyhow = "1"
 libdrmtap = "0.6.1"
 libvncserver-sys = { path = "crates/libvncserver-sys" }

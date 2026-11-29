@@ -87,6 +87,9 @@
                   ++ lib.optionals (cfg.passwordFile != null) [ "--password-file" (toString cfg.passwordFile) ]);
                 Restart = "on-failure";
                 RestartSec = 2;
+                # the graphics driver's shader cache, where the read-only system leaves it room
+                CacheDirectory = "drmvnc";
+                Environment = [ "XDG_CACHE_HOME=/var/cache/drmvnc" ];
                 NoNewPrivileges = true;
                 ProtectHome = true;
                 ProtectSystem = "strict";
