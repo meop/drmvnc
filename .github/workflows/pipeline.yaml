@@ -50,7 +50,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          submodules: true
+          submodules: recursive
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install -y cmake nasm clang libclang-dev libdrm-dev libegl-dev libgles-dev libseccomp-dev libcap-dev pkg-config
       - name: Setup Rust
@@ -87,7 +87,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          submodules: true
+          submodules: recursive
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install -y cmake nasm clang libclang-dev libdrm-dev libegl-dev libgles-dev libseccomp-dev libcap-dev pkg-config
       - name: Setup Rust

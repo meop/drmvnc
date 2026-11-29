@@ -14,8 +14,8 @@ cargo clippy --all-targets -- -D warnings
 Markdown is formatted with dprint: `dprint fmt`, settings in `dprint.json`; CI runs `dprint check`.
 
 The build needs cmake, nasm (libjpeg-turbo's SIMD), clang (bindgen) and the headers of libdrm, EGL and GLES, and the
-LibVNCServer submodule checked out (`git submodule update --init`). On a host without them, build in a distro container
-that has them.
+LibVNCServer submodule checked out (`git submodule update --init --recursive`; noVNC is a submodule of LibVNCServer's).
+On a host without them, build in a distro container that has them.
 
 ## Comments
 
