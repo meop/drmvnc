@@ -11,14 +11,45 @@ pub struct TapCapture {
     tap: DrmTap,
     width: u32,
     height: u32,
+    refresh_hz: Option<u32>,
+}
+
+/// The hardware cursor: a plane of its own, so not in the captured frame.
+pub struct CursorImage {
+    /// The image's top-left corner on the screen.
+    pub x: i32,
+    pub y: i32,
+    /// The hotspot, when the driver says where it is.
+    pub hotspot: Option<(i32, i32)>,
+    pub width: u32,
+    pub height: u32,
+    /// ARGB8888, premultiplied; empty when the cursor is hidden.
+    pub pixels: Vec<u32>,
 }
 
 impl TapCapture {
-    pub fn open(device: Option<&str>) -> Result<(Self, Vec<u8>)> {
-        let config = TapConfig {
+    /// Open the card's capture, on the output named `monitor` (a connector, as `HDMI-A-1`) or the first one showing.
+    pub fn open(device: Option<&str>, monitor: Option<&str>) -> Result<(Self, Vec<u8>)> {
+        let mut config = TapConfig {
             device_path: device.map(str::to_owned),
             ..TapConfig::default()
         };
+        if let Some(name) = monitor {
+            let mut probe = DrmTap::open(Some(TapConfig {
+                device_path: device.map(str::to_owned),
+                ..TapConfig::default()
+            }))
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+            let displays = probe.list_displays().map_err(|e| anyhow::anyhow!("{e}"))?;
+            let display = displays
+                .iter()
+                .find(|d| d.name.eq_ignore_ascii_case(name))
+                .with_context(|| {
+                    let names: Vec<&str> = displays.iter().map(|d| d.name.as_str()).collect();
+                    format!("no monitor {name}; showing: {}", names.join(", "))
+                })?;
+            config.crtc_id = display.crtc_id;
+        }
         let mut tap = DrmTap::open(Some(config)).map_err(|e| anyhow::anyhow!("{e}"))?;
         let frame = tap
             .grab_mapped()
@@ -27,15 +58,57 @@ impl TapCapture {
         let (width, height) = (frame.width(), frame.height());
         let mut data = Vec::new();
         convert(&frame, &mut data, width, height)?;
-        if let Some(driver) = tap.gpu_driver() {
-            tracing::info!("libdrmtap: {driver}, {width}x{height}");
-        }
         drop(frame);
-        Ok((Self { tap, width, height }, data))
+        let refresh_hz = tap
+            .crtc_refresh()
+            .ok()
+            .flatten()
+            .and_then(|(num, den)| (den > 0).then(|| ((num + den / 2) / den) as u32))
+            .filter(|&hz| hz > 0);
+        if let Some(driver) = tap.gpu_driver() {
+            tracing::info!(
+                "libdrmtap: {driver}, {width}x{height} at {}",
+                refresh_hz.map_or("an unknown refresh rate".to_owned(), |hz| format!(
+                    "{hz} Hz"
+                ))
+            );
+        }
+        Ok((
+            Self {
+                tap,
+                width,
+                height,
+                refresh_hz,
+            },
+            data,
+        ))
     }
 
     pub fn size(&self) -> (u32, u32) {
         (self.width, self.height)
+    }
+
+    pub fn refresh_hz(&self) -> Option<u32> {
+        self.refresh_hz
+    }
+
+    /// The hardware cursor's image and position, or `None` when it cannot be read.
+    pub fn cursor(&mut self) -> Option<CursorImage> {
+        let cursor = self.tap.get_cursor().ok()?;
+        let pixels = if cursor.visible() {
+            cursor.pixels().map(<[u32]>::to_vec).unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        Some(CursorImage {
+            x: cursor.x(),
+            y: cursor.y(),
+            hotspot: (cursor.hotspot_from_driver() == Some(true))
+                .then(|| (cursor.hot_x(), cursor.hot_y())),
+            width: cursor.width(),
+            height: cursor.height(),
+            pixels,
+        })
     }
 
     /// Grab a frame into `dst`, marking the tiles that changed. Returns whether any did.

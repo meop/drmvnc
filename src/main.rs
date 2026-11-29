@@ -1,11 +1,15 @@
 mod config;
+mod cursor;
 mod frame_diff;
 mod input;
 mod kms;
 mod vnc;
+mod web;
 
+use std::cell::{Cell, RefCell};
 use std::fs;
 use std::net::IpAddr;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
@@ -16,7 +20,7 @@ use frame_diff::DirtyTiles;
 use input::keyboard::VirtualKeyboard;
 use input::pointer::VirtualPointer;
 use kms::capture;
-use kms::drmtap::TapCapture;
+use kms::drmtap::{CursorImage, TapCapture};
 use kms::fbdev::FbdevCapture;
 
 /// A boxed capture function: writes one BGRA frame into the provided buffer.
@@ -29,17 +33,26 @@ struct Capture {
     height: u32,
     first: Vec<u8>,
     grab: CaptureFn,
+    /// The monitor's refresh rate, where it is known.
+    refresh_hz: Option<u32>,
+    /// The hardware cursor, where the capture can read it.
+    cursor: Option<Box<dyn FnMut() -> Option<CursorImage>>>,
 }
 
-/// Set up capture through libdrmtap, which reads tiled and compressed GPU scanouts.
-fn try_tap_capture(device: Option<&str>) -> Result<Capture> {
-    let (mut tap, first) = TapCapture::open(device)?;
+/// Set up capture through libdrmtap, which reads tiled and compressed GPU scanouts, and the cursor.
+fn try_tap_capture(device: Option<&str>, monitor: Option<&str>) -> Result<Capture> {
+    let (tap, first) = TapCapture::open(device, monitor)?;
     let (width, height) = tap.size();
+    let refresh_hz = tap.refresh_hz();
+    let tap = Rc::new(RefCell::new(tap));
+    let cursor_tap = tap.clone();
     Ok(Capture {
         width,
         height,
         first,
-        grab: Box::new(move |_force, dst, dt| tap.capture_into(dst, dt)),
+        grab: Box::new(move |_force, dst, dt| tap.borrow_mut().capture_into(dst, dt)),
+        refresh_hz,
+        cursor: Some(Box::new(move || cursor_tap.borrow_mut().cursor())),
     })
 }
 
@@ -61,6 +74,8 @@ fn try_drm_capture(path: Option<&str>) -> Result<Capture> {
         height,
         first,
         grab: Box::new(move |force, dst, dt| capturer.capture_into(dst, force, dt)),
+        refresh_hz: None,
+        cursor: None,
     })
 }
 
@@ -80,6 +95,8 @@ fn try_fbdev_capture(path: &str) -> Result<Capture> {
             }
             Ok(true)
         }),
+        refresh_hz: None,
+        cursor: None,
     })
 }
 
@@ -96,10 +113,14 @@ fn has_drm_card() -> bool {
 }
 
 /// Set up capture with fallback chain: libdrmtap -> DRM (PRIME/dumb) -> fbdev.
-fn setup_capture(device: Option<&str>) -> Result<Capture> {
+fn setup_capture(device: Option<&str>, monitor: Option<&str>) -> Result<Capture> {
     let card = device.filter(|d| d.starts_with("/dev/dri/"));
+    if monitor.is_some() {
+        // only libdrmtap picks a monitor; the fallbacks would show another one
+        return try_tap_capture(card, monitor);
+    }
     if device.is_none() || card.is_some() {
-        match try_tap_capture(card) {
+        match try_tap_capture(card, None) {
             Ok(c) => return Ok(c),
             Err(e) => tracing::debug!("libdrmtap capture failed: {e:#}"),
         }
@@ -157,13 +178,20 @@ impl Inputs {
     }
 }
 
+/// Where a viewer put the pointer, and when.
+type ViewerPointer = ((i32, i32), Instant);
+
 /// Input from VNC clients, and the wake that a new client brings.
 struct InputHandler {
-    inputs: std::rc::Rc<std::cell::RefCell<Inputs>>,
+    inputs: Rc<RefCell<Inputs>>,
+    /// Where a viewer last put the pointer, and when.
+    pointer: Rc<Cell<Option<ViewerPointer>>>,
 }
 
 impl vnc::Handler for InputHandler {
     fn pointer(&mut self, button_mask: u8, x: u16, y: u16, width: u32, height: u32) {
+        self.pointer
+            .set(Some(((i32::from(x), i32::from(y)), Instant::now())));
         if let Some(p) = self.inputs.borrow_mut().pointer.as_mut() {
             if let Err(e) = p.handle_pointer(button_mask, x, y, width, height) {
                 tracing::warn!("Pointer event error: {e}");
@@ -208,7 +236,7 @@ fn read_password(config: &Config) -> Result<Option<String>> {
 fn wait_for_capture(config: &Config, inputs: &Inputs) -> Capture {
     let mut tries = 0u32;
     loop {
-        match setup_capture(config.device.as_deref()) {
+        match setup_capture(config.device.as_deref(), config.monitor.as_deref()) {
             Ok(c) => return c,
             Err(e) => {
                 if tries.is_multiple_of(30) {
@@ -243,21 +271,41 @@ fn main() -> Result<()> {
         .parse()
         .with_context(|| format!("listen address {}", config.listen))?;
 
-    let inputs = std::rc::Rc::new(std::cell::RefCell::new(Inputs::new()));
+    let web_dir = if config.web {
+        let dir = web::default_dir();
+        web::write(&dir)?;
+        Some(dir)
+    } else {
+        None
+    };
+
+    let inputs = Rc::new(RefCell::new(Inputs::new()));
+    let viewer_pointer = Rc::new(Cell::new(None));
     let mut cap = wait_for_capture(&config, &inputs.borrow());
     let first = std::mem::take(&mut cap.first);
     let mut server = vnc::Server::new(
         cap.width,
         cap.height,
         first,
-        listen,
-        config.port,
-        password.as_deref(),
-        config.sharing,
+        vnc::Options {
+            listen,
+            port: config.port,
+            password: password.as_deref(),
+            sharing: config.sharing,
+            web: web_dir.clone().map(|dir| (dir, config.web_port)),
+        },
         Box::new(InputHandler {
             inputs: inputs.clone(),
+            pointer: viewer_pointer.clone(),
         }),
     )?;
+    if let Some(dir) = &web_dir {
+        tracing::info!(
+            "noVNC on HTTP port {}, from {}",
+            config.web_port,
+            dir.display()
+        );
+    }
     tracing::info!(
         "VNC server listening on {}:{} ({}x{})",
         config.listen,
@@ -266,7 +314,8 @@ fn main() -> Result<()> {
         cap.height
     );
 
-    let frame_time = Duration::from_micros(1_000_000 / u64::from(config.fps.max(1)));
+    let mut frame_time = frame_time(&config, &cap);
+    let mut cursor = cursor::Tracker::default();
     let mut dirty = DirtyTiles::new(cap.width, cap.height);
     let mut failing_since: Option<Instant> = None;
     let mut last_wake = Instant::now();
@@ -285,6 +334,32 @@ fn main() -> Result<()> {
                         stats.changed(rects.len());
                         server.frame_written(&rects);
                     }
+                    if let Some(img) = cap
+                        .cursor
+                        .as_mut()
+                        .and_then(|read| read())
+                        .map(cursor::crop)
+                    {
+                        if let Some((pos, at)) = viewer_pointer.get() {
+                            cursor.pointer(pos, at);
+                        }
+                        let update = cursor.update(&img, Instant::now());
+                        if let Some(hot) = update.shape {
+                            if cursor::fits(img.width, img.height) {
+                                server.set_cursor(img.width, img.height, hot, &img.pixels);
+                            } else {
+                                tracing::debug!(
+                                    "cursor {}x{} too large to send as a shape",
+                                    img.width,
+                                    img.height
+                                );
+                                server.set_cursor(0, 0, (0, 0), &[]);
+                            }
+                        }
+                        if let Some((x, y)) = update.moved {
+                            server.move_cursor(x, y);
+                        }
+                    }
                 }
                 Err(e) => {
                     // The screen went off, or changed size or mode: keep showing the last frame
@@ -293,13 +368,15 @@ fn main() -> Result<()> {
                         tracing::info!("Capture stopped, setting it up again: {e:#}");
                         failing_since = Some(start);
                     }
-                    match setup_capture(config.device.as_deref()) {
+                    match setup_capture(config.device.as_deref(), config.monitor.as_deref()) {
                         Ok(mut c) => {
                             tracing::info!("Capturing again at {}x{}", c.width, c.height);
                             let frame = std::mem::take(&mut c.first);
                             dirty = DirtyTiles::new(c.width, c.height);
                             server.resize(c.width, c.height, frame);
                             cap = c;
+                            frame_time = self::frame_time(&config, &cap);
+                            cursor = cursor::Tracker::default();
                             failing_since = None;
                         }
                         Err(_) if last_wake.elapsed() >= Duration::from_secs(2) => {
@@ -320,6 +397,19 @@ fn main() -> Result<()> {
         server.process(wait.as_micros().max(1000) as i64);
         stats.served(serve_start.elapsed(), server.clients());
     }
+}
+
+/// The time between captures: --fps, or the monitor's refresh rate up to 60, or 30 where neither is known.
+fn frame_time(config: &Config, cap: &Capture) -> Duration {
+    let fps = frames_per_second(config.fps, cap.refresh_hz);
+    tracing::info!("Capturing at up to {fps} frames per second");
+    Duration::from_micros(1_000_000 / u64::from(fps))
+}
+
+fn frames_per_second(asked: Option<u32>, refresh_hz: Option<u32>) -> u32 {
+    asked
+        .unwrap_or_else(|| refresh_hz.map_or(30, |hz| hz.min(60)))
+        .max(1)
 }
 
 /// What a capture loop spent its time on, logged every 10 s at debug level while clients are connected.
@@ -405,4 +495,19 @@ fn has_cap_sys_admin() -> bool {
         .find_map(|l| l.strip_prefix("CapEff:\t"))
         .and_then(|hex| u64::from_str_radix(hex.trim(), 16).ok())
         .is_some_and(|caps| caps & (1 << 21) != 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::frames_per_second;
+
+    #[test]
+    fn the_monitor_sets_the_frame_rate_up_to_60_unless_asked() {
+        assert_eq!(frames_per_second(None, Some(60)), 60);
+        assert_eq!(frames_per_second(None, Some(144)), 60);
+        assert_eq!(frames_per_second(None, Some(50)), 50);
+        assert_eq!(frames_per_second(None, None), 30);
+        assert_eq!(frames_per_second(Some(120), Some(60)), 120);
+        assert_eq!(frames_per_second(Some(0), None), 1);
+    }
 }

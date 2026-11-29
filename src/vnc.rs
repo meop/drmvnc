@@ -3,6 +3,7 @@
 
 use std::ffi::{c_char, c_int, c_void, CString};
 use std::net::IpAddr;
+use std::path::PathBuf;
 use std::ptr;
 
 use anyhow::{bail, Result};
@@ -26,6 +27,16 @@ struct State {
     clients: usize,
 }
 
+/// How the server listens and whom it lets in.
+pub struct Options<'a> {
+    pub listen: IpAddr,
+    pub port: u16,
+    pub password: Option<&'a str>,
+    pub sharing: Sharing,
+    /// noVNC's directory and the HTTP port that serves it, for viewers in a browser.
+    pub web: Option<(PathBuf, u16)>,
+}
+
 pub struct Server {
     screen: rfb::rfbScreenInfoPtr,
     state: Box<State>,
@@ -35,20 +46,24 @@ pub struct Server {
     _password: Option<CString>,
     _passwords: Box<[*mut c_char; 2]>,
     _listen6: Option<CString>,
+    _web_dir: Option<CString>,
 }
 
 impl Server {
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
         width: u32,
         height: u32,
         frame: Vec<u8>,
-        listen: IpAddr,
-        port: u16,
-        password: Option<&str>,
-        sharing: Sharing,
+        options: Options,
         handler: Box<dyn Handler>,
     ) -> Result<Self> {
+        let Options {
+            listen,
+            port,
+            password,
+            sharing,
+            web,
+        } = options;
         // LibVNCServer's own notes (each encoding a client offers that it lacks, per-client statistics) are debug
         // detail; its errors print regardless
         unsafe { rfb::rfbLogEnable(c_int::from(tracing::enabled!(tracing::Level::DEBUG))) };
@@ -79,6 +94,7 @@ impl Server {
             clients: 0,
         });
         let mut listen6 = None;
+        let mut web_dir = None;
         let mut fb = frame;
         unsafe {
             let s = &mut *screen;
@@ -113,6 +129,19 @@ impl Server {
                     listen6 = Some(text);
                 }
             }
+            // The web page and noVNC come over HTTP on their own port; noVNC's websocket then reaches the VNC port,
+            // which takes websocket and plain VNC connections alike.
+            if let Some((dir, http_port)) = &web {
+                let dir = CString::new(dir.to_string_lossy().into_owned())?;
+                s.httpDir = dir.as_ptr().cast_mut();
+                s.httpPort = c_int::from(*http_port);
+                s.http6Port = if s.ipv6port > 0 {
+                    c_int::from(*http_port)
+                } else {
+                    0
+                };
+                web_dir = Some(dir);
+            }
             if let Some(p) = &password {
                 passwords[0] = p.as_ptr().cast_mut();
                 s.authPasswdData = passwords.as_mut_ptr().cast();
@@ -132,6 +161,7 @@ impl Server {
             _password: password,
             _passwords: passwords,
             _listen6: listen6,
+            _web_dir: web_dir,
         })
     }
 
@@ -189,6 +219,71 @@ impl Server {
         }
     }
 
+    /// Show `argb` (ARGB8888, premultiplied) as the cursor, with its hotspot at `hot`; empty hides it. Viewers that
+    /// draw cursors themselves get it as a cursor shape, and LibVNCServer draws it into the frame for the rest.
+    pub fn set_cursor(&mut self, width: u32, height: u32, hot: (i32, i32), argb: &[u32]) {
+        let n = (width * height) as usize;
+        if argb.is_empty() || width == 0 || height == 0 || argb.len() < n {
+            unsafe { rfb::rfbSetCursor(self.screen, ptr::null_mut()) };
+            return;
+        }
+        // LibVNCServer frees what it is handed (the cleanup flags), so it is all malloc's
+        unsafe {
+            let rich = libc::malloc(n * 4).cast::<u8>();
+            let alpha = libc::malloc(n).cast::<u8>();
+            let cursor =
+                libc::calloc(1, std::mem::size_of::<rfb::rfbCursor>()).cast::<rfb::rfbCursor>();
+            if rich.is_null() || alpha.is_null() || cursor.is_null() {
+                libc::free(rich.cast());
+                libc::free(alpha.cast());
+                libc::free(cursor.cast());
+                return;
+            }
+            for (i, &px) in argb[..n].iter().enumerate() {
+                // little-endian ARGB is B, G, R, A in memory: the server's BGRX with the alpha byte unused
+                std::ptr::copy_nonoverlapping(px.to_le_bytes().as_ptr(), rich.add(i * 4), 4);
+                *alpha.add(i) = (px >> 24) as u8;
+            }
+            let c = &mut *cursor;
+            c.cleanup = 1;
+            c.cleanupSource = 1;
+            c.cleanupMask = 1;
+            c.cleanupRichSource = 1;
+            c.width = width as u16;
+            c.height = height as u16;
+            c.xhot = hot.0.clamp(0, width as i32 - 1) as u16;
+            c.yhot = hot.1.clamp(0, height as i32 - 1) as u16;
+            c.richSource = rich;
+            c.alphaSource = alpha;
+            c.alphaPreMultiplied = 1;
+            c.mask = rfb::rfbMakeMaskFromAlphaSource(width as c_int, height as c_int, alpha).cast();
+            rfb::rfbSetCursor(self.screen, cursor);
+        }
+    }
+
+    /// Move the cursor for every viewer, when it moved on the machine itself rather than by a viewer's pointer.
+    pub fn move_cursor(&mut self, x: i32, y: i32) {
+        unsafe {
+            let s = &mut *self.screen;
+            if s.cursorX == x && s.cursorY == y {
+                return;
+            }
+            s.cursorX = x;
+            s.cursorY = y;
+            let it = rfb::rfbGetClientIterator(self.screen);
+            loop {
+                let cl = rfb::rfbClientIteratorNext(it);
+                if cl.is_null() {
+                    break;
+                }
+                if (*cl).enableCursorPosUpdates != 0 {
+                    (*cl).cursorWasMoved = 1;
+                }
+            }
+            rfb::rfbReleaseClientIterator(it);
+        }
+    }
+
     /// Serve the network for up to `usec` microseconds: accept clients, read their input (the
     /// handler runs here), and send the updates they asked for.
     pub fn process(&mut self, usec: i64) {
@@ -228,6 +323,8 @@ unsafe fn host(cl: rfb::rfbClientPtr) -> String {
 }
 
 unsafe extern "C" fn on_pointer(mask: c_int, x: c_int, y: c_int, cl: rfb::rfbClientPtr) {
+    // keeps the cursor position LibVNCServer draws and sends to the other viewers
+    rfb::rfbDefaultPtrAddEvent(mask, x, y, cl);
     let st = state(cl);
     let (w, h) = (st.width, st.height);
     st.handler

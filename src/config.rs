@@ -28,9 +28,21 @@ pub struct Config {
     #[arg(short, long, default_value_t = 5900)]
     pub port: u16,
 
-    /// Maximum frames per second
-    #[arg(short, long, default_value_t = 30)]
-    pub fps: u32,
+    /// Most frames per second captured; the monitor's refresh rate by default, up to 60
+    #[arg(short, long)]
+    pub fps: Option<u32>,
+
+    /// The monitor to show, by its connector name (as HDMI-A-1); the first one showing by default
+    #[arg(short, long)]
+    pub monitor: Option<String>,
+
+    /// Serve noVNC, built in, over HTTP, for viewers in a browser: http://<host>:<web-port>/
+    #[arg(long)]
+    pub web: bool,
+
+    /// HTTP port for --web
+    #[arg(long, default_value_t = 5800)]
+    pub web_port: u16,
 
     /// VNC listen address: 0.0.0.0 for every IPv4 and IPv6 address
     #[arg(short, long, default_value = "0.0.0.0")]

@@ -6,7 +6,7 @@ Wants=systemd-modules-load.service
 
 [Service]
 Type=exec
-ExecStart=/usr/local/bin/drmvnc --password-file /etc/drmvnc/password
+ExecStart=/usr/local/bin/drmvnc --password-file /etc/drmvnc/password --web
 Restart=on-failure
 RestartSec=2
 # the graphics driver's shader cache, where the read-only system leaves it room

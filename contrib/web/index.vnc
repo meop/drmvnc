@@ -1,0 +1,19 @@
+<!-- drmvnc's page for viewers in a browser: it opens noVNC on this host's VNC port. LibVNCServer's HTTP server
+     substitutes $PORT in files ending in .vnc. -->
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>drmvnc</title>
+<script>
+  var host = document.location.hostname;
+  if (host.indexOf(":") !== -1 && host.charAt(0) !== "[") {
+    host = "[" + host + "]";
+  }
+  document.location.replace("novnc/vnc.html?autoconnect=true&resize=scale&host=" + host + "&port=$PORT");
+</script>
+</head>
+<body>
+<p><a href="novnc/vnc.html?autoconnect=true&amp;resize=scale&amp;port=$PORT">Open noVNC</a></p>
+</body>
+</html>

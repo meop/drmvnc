@@ -30,7 +30,7 @@ fn main() {
     let z_root = PathBuf::from(env::var("DEP_Z_ROOT").expect("libz-sys did not build zlib"));
     let z_include = env::var("DEP_Z_INCLUDE").expect("libz-sys gave no include path");
 
-    // Only what a server on a LAN needs: zlib's and JPEG's encodings, threads, IPv6. No TLS or crypto
+    // Only what a server on a LAN needs: zlib's and JPEG's encodings, threads, IPv6, websockets for noVNC. No TLS or crypto
     // library (VNC password auth uses LibVNCServer's own DES), no examples, tests or clients.
     let mut cfg = cmake::Config::new(&src);
     for (key, value) in [
@@ -52,7 +52,7 @@ fn main() {
         ("WITH_SYSTEMD", "OFF"),
         ("WITH_FFMPEG", "OFF"),
         ("WITH_TIGHTVNC_FILETRANSFER", "OFF"),
-        ("WITH_WEBSOCKETS", "OFF"),
+        ("WITH_WEBSOCKETS", "ON"),
         ("WITH_SASL", "OFF"),
         ("WITH_XCB", "OFF"),
         ("WITH_EXAMPLES", "OFF"),

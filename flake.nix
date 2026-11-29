@@ -64,6 +64,11 @@
               default = "takeover";
               description = "What a new viewer does while another is connected.";
             };
+            web = lib.mkOption {
+              type = lib.types.bool;
+              default = true;
+              description = "Serve noVNC on HTTP port 5800, for viewers in a browser.";
+            };
             openFirewall = lib.mkOption {
               type = lib.types.bool;
               default = false;
@@ -74,7 +79,7 @@
           config = lib.mkIf cfg.enable {
             boot.kernelModules = [ "uinput" ];
             hardware.graphics.enable = lib.mkDefault true;
-            networking.firewall.allowedTCPPorts = lib.mkIf cfg.openFirewall [ cfg.port ];
+            networking.firewall.allowedTCPPorts = lib.mkIf cfg.openFirewall ([ cfg.port ] ++ lib.optional cfg.web 5800);
             systemd.services.drmvnc = {
               description = "drmvnc: VNC server for the physical screen";
               documentation = [ "https://github.com/meop/drmvnc" ];
@@ -84,7 +89,8 @@
               serviceConfig = {
                 Type = "exec";
                 ExecStart = lib.escapeShellArgs ([ (lib.getExe cfg.package) "--port" (toString cfg.port) "--sharing" cfg.sharing ]
-                  ++ lib.optionals (cfg.passwordFile != null) [ "--password-file" (toString cfg.passwordFile) ]);
+                  ++ lib.optionals (cfg.passwordFile != null) [ "--password-file" (toString cfg.passwordFile) ]
+                  ++ lib.optional cfg.web "--web");
                 Restart = "on-failure";
                 RestartSec = 2;
                 # the graphics driver's shader cache, where the read-only system leaves it room

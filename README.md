@@ -21,6 +21,9 @@ from the kernel's DRM/KMS output.
 LibVNCServer, libjpeg-turbo, zlib and libdrmtap are compiled into the binary from pinned sources. The only libraries it
 loads from the system are glibc, libdrm and the graphics driver's EGL and GLES, which have to match the GPU and kernel.
 
+The hardware cursor is drawn on a plane of its own, so it is not in the captured frame: drmvnc sends its shape and
+position to viewers, which draw it themselves, and LibVNCServer draws it into the frame for viewers that cannot.
+
 When the screen is blank or off, drmvnc taps Shift to wake it. When the screen changes size or mode, clients that can
 resize are told.
 
@@ -93,7 +96,7 @@ delay.
 
 ```
 drmvnc [--port 5900] [--listen 0.0.0.0] [--password-file FILE] [--sharing takeover|shared|single]
-       [--fps 30] [--device /dev/dri/cardN]
+       [--web] [--web-port 5800] [--fps N] [--monitor CONNECTOR] [--device /dev/dri/cardN]
 ```
 
 | Option            | Meaning                                                                                                                                                                                       |
@@ -102,7 +105,10 @@ drmvnc [--port 5900] [--listen 0.0.0.0] [--password-file FILE] [--sharing takeov
 | `--listen`        | address to listen on; `0.0.0.0`, the default, is every IPv4 and IPv6 address                                                                                                                  |
 | `--password-file` | file whose first line is the VNC password. VNC passwords are 8 characters; longer ones are cut by clients. Without one, anyone who can reach the port gets the screen                         |
 | `--sharing`       | `takeover`, the default: a new viewer disconnects the others, as with RDP. `shared`: every viewer sees and drives the same screen. `single`: later viewers are refused while one is connected |
-| `--fps`           | most frames per second captured while a viewer is connected                                                                                                                                   |
+| `--web`           | serve noVNC, built into drmvnc, so a browser opens the screen at `http://<host>:5800/`                                                                                                        |
+| `--web-port`      | HTTP port for `--web`, 5800 by default; noVNC then connects to the VNC port                                                                                                                   |
+| `--fps`           | most frames per second captured while a viewer is connected: the monitor's refresh rate by default, up to 60, or 30 where it is unknown                                                       |
+| `--monitor`       | the monitor to show, by its connector name (as `HDMI-A-1` or `DP-1`); the first one showing by default                                                                                        |
 | `--device`        | a DRM card or fbdev device; the first card showing something by default                                                                                                                       |
 
 drmvnc logs at info level by default: viewers connecting and leaving, and the screen changing. `RUST_LOG=debug` adds
@@ -111,8 +117,8 @@ Add `Environment=RUST_LOG=debug` to the unit to see them in the journal.
 
 ## Security
 
-VNC is not encrypted, even with a password: use it on a trusted LAN or through a VPN or ssh tunnel. drmvnc can see and
-control the login screen and every session shown on the monitor.
+VNC is not encrypted, even with a password, and neither is `--web`'s HTTP: use it on a trusted LAN or through a VPN or
+ssh tunnel. drmvnc can see and control the login screen and every session shown on the monitor.
 
 ## Building
 
@@ -133,4 +139,5 @@ drmvnc's own code is under the MIT license ([LICENSE](LICENSE)).
 The release binaries include LibVNCServer, which is under the GNU GPL version 2 or later, so the binaries as a whole are
 distributed under the GPL version 2 or later; its text ships beside them as `COPYING.LibVNCServer`. The corresponding
 source is this repository at the release's tag, with its submodule. libdrmtap is under the MIT license, zlib under the
-zlib license, and libjpeg-turbo under the IJG and BSD-style licenses.
+zlib license, and libjpeg-turbo under the IJG and BSD-style licenses, and noVNC, built in for `--web`, under the MPL
+2.0.
