@@ -20,8 +20,11 @@ impl VirtualKeyboard {
 
         handle.set_evbit(EventKind::Key).context("set EV_KEY")?;
 
-        for &key in &ALL_KEYS {
-            handle.set_keybit(key).context("set key bit")?;
+        // Every key the map can produce, so the kernel never drops one it was not told about.
+        for code in 1..=MAX_KEY {
+            if let Ok(key) = Key::from_code(code) {
+                handle.set_keybit(key).context("set key bit")?;
+            }
         }
 
         let id = InputId {
@@ -58,7 +61,7 @@ impl VirtualKeyboard {
     /// Process a VNC KeyEvent.
     pub fn handle_key(&self, down: bool, keysym: u32) -> Result<()> {
         let Some(code) = keysym_to_linux_key(keysym) else {
-            tracing::debug!("Unknown keysym: 0x{keysym:04x}");
+            tracing::info!("Unmapped keysym 0x{keysym:04x}, ignored");
             return Ok(());
         };
 
@@ -91,93 +94,8 @@ fn make_event(type_: u16, code: u16, value: i32) -> input_linux::sys::input_even
     ev
 }
 
-const ALL_KEYS: [Key; 85] = [
-    Key::Esc,
-    Key::Num1,
-    Key::Num2,
-    Key::Num3,
-    Key::Num4,
-    Key::Num5,
-    Key::Num6,
-    Key::Num7,
-    Key::Num8,
-    Key::Num9,
-    Key::Num0,
-    Key::Minus,
-    Key::Equal,
-    Key::Backspace,
-    Key::Tab,
-    Key::Q,
-    Key::W,
-    Key::E,
-    Key::R,
-    Key::T,
-    Key::Y,
-    Key::U,
-    Key::I,
-    Key::O,
-    Key::P,
-    Key::LeftBrace,
-    Key::RightBrace,
-    Key::Enter,
-    Key::LeftCtrl,
-    Key::A,
-    Key::S,
-    Key::D,
-    Key::F,
-    Key::G,
-    Key::H,
-    Key::J,
-    Key::K,
-    Key::L,
-    Key::Semicolon,
-    Key::Apostrophe,
-    Key::Grave,
-    Key::LeftShift,
-    Key::Backslash,
-    Key::Z,
-    Key::X,
-    Key::C,
-    Key::V,
-    Key::B,
-    Key::N,
-    Key::M,
-    Key::Comma,
-    Key::Dot,
-    Key::Slash,
-    Key::RightShift,
-    Key::KpAsterisk,
-    Key::LeftAlt,
-    Key::Space,
-    Key::CapsLock,
-    Key::F1,
-    Key::F2,
-    Key::F3,
-    Key::F4,
-    Key::F5,
-    Key::F6,
-    Key::F7,
-    Key::F8,
-    Key::F9,
-    Key::F10,
-    Key::NumLock,
-    Key::ScrollLock,
-    Key::Kp7,
-    Key::Kp8,
-    Key::Kp9,
-    Key::KpMinus,
-    Key::Kp4,
-    Key::Kp5,
-    Key::Kp6,
-    Key::KpPlus,
-    Key::Kp1,
-    Key::Kp2,
-    Key::Kp3,
-    Key::Kp0,
-    Key::KpDot,
-    Key::F11,
-    Key::F12,
-];
+/// The highest key code the map produces (KEY_MICMUTE is 248); all below are registered.
+const MAX_KEY: u16 = 255;
 
 /// Map X11 keysym to Linux KEY_* code.
 fn keysym_to_linux_key(keysym: u32) -> Option<u16> {
@@ -215,6 +133,14 @@ fn keysym_to_linux_key(keysym: u32) -> Option<u16> {
         0xffc7 => KEY_F10,
         0xffc8 => KEY_F11,
         0xffc9 => KEY_F12,
+        0xffca => KEY_F13,
+        0xffcb => KEY_F14,
+        0xffcc => KEY_F15,
+        0xffcd => KEY_F16,
+        0xffce => KEY_F17,
+        0xffcf => KEY_F18,
+        0xffd0 => KEY_F19,
+        0xffd1 => KEY_F20,
 
         // Modifier keys
         0xffe1 => KEY_LEFTSHIFT,
@@ -224,8 +150,15 @@ fn keysym_to_linux_key(keysym: u32) -> Option<u16> {
         0xffe5 => KEY_CAPSLOCK,
         0xffe9 => KEY_LEFTALT,
         0xffea => KEY_RIGHTALT,
-        0xffeb => KEY_LEFTMETA,
-        0xffec => KEY_RIGHTMETA,
+        0xffe7 => KEY_LEFTMETA,  // Meta_L
+        0xffe8 => KEY_RIGHTMETA, // Meta_R
+        0xffeb => KEY_LEFTMETA,  // Super_L
+        0xffec => KEY_RIGHTMETA, // Super_R
+        0xfe03 => KEY_RIGHTALT,  // ISO_Level3_Shift (AltGr)
+        0xff7e => KEY_RIGHTALT,  // Mode_switch
+        0xff67 => KEY_COMPOSE,   // Menu
+        0xff13 => KEY_PAUSE,
+        0xff15 => KEY_SYSRQ,
 
         // Keypad
         0xffb0 => KEY_KP0,
@@ -244,6 +177,19 @@ fn keysym_to_linux_key(keysym: u32) -> Option<u16> {
         0xffad => KEY_KPMINUS,
         0xffab => KEY_KPPLUS,
         0xffae => KEY_KPDOT,
+        0xffbd => KEY_KPEQUAL,
+        // Keypad with Num Lock off
+        0xff95 => KEY_KP7,   // KP_Home
+        0xff96 => KEY_KP4,   // KP_Left
+        0xff97 => KEY_KP8,   // KP_Up
+        0xff98 => KEY_KP6,   // KP_Right
+        0xff99 => KEY_KP2,   // KP_Down
+        0xff9a => KEY_KP9,   // KP_Page_Up
+        0xff9b => KEY_KP3,   // KP_Page_Down
+        0xff9c => KEY_KP1,   // KP_End
+        0xff9d => KEY_KP5,   // KP_Begin
+        0xff9e => KEY_KP0,   // KP_Insert
+        0xff9f => KEY_KPDOT, // KP_Delete
 
         // Misc
         0xff14 => KEY_SCROLLLOCK,
@@ -359,4 +305,44 @@ fn keysym_to_linux_key(keysym: u32) -> Option<u16> {
     };
 
     Some(code as u16)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Arrows and modifiers were mapped but missing from the device's key list, so the kernel
+    /// dropped them: every keysym the map knows must land on a registered code.
+    #[test]
+    fn every_mapped_key_is_registered() {
+        for keysym in (0x20..=0x7e).chain(0xfe00..=0xffff) {
+            if let Some(code) = keysym_to_linux_key(keysym) {
+                assert!(
+                    (1..=MAX_KEY).contains(&code) && Key::from_code(code).is_ok(),
+                    "keysym 0x{keysym:04x} maps to unregistered code {code}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn arrows_and_modifiers_map() {
+        use input_linux::sys::*;
+        for (keysym, code) in [
+            (0xff51, KEY_LEFT),
+            (0xff52, KEY_UP),
+            (0xff53, KEY_RIGHT),
+            (0xff54, KEY_DOWN),
+            (0xffe3, KEY_LEFTCTRL),
+            (0xffe9, KEY_LEFTALT),
+            (0xffe7, KEY_LEFTMETA),
+            (0xffeb, KEY_LEFTMETA),
+        ] {
+            assert_eq!(
+                keysym_to_linux_key(keysym),
+                Some(code as u16),
+                "0x{keysym:04x}"
+            );
+        }
+    }
 }

@@ -262,14 +262,19 @@ fn main() -> Result<()> {
     let mut dirty = DirtyTiles::new(cap.width, cap.height);
     let mut failing_since: Option<Instant> = None;
     let mut last_wake = Instant::now();
+    let mut stats = Stats::new();
     loop {
         let start = Instant::now();
         if server.clients() > 0 {
-            match (cap.grab)(false, server.frame_mut(), Some(&dirty)) {
+            let grab_start = Instant::now();
+            let grabbed = (cap.grab)(false, server.frame_mut(), Some(&dirty));
+            stats.grab(grab_start.elapsed());
+            match grabbed {
                 Ok(changed) => {
                     failing_since = None;
                     if changed {
                         let rects = dirty.drain_to_rects();
+                        stats.changed(rects.len());
                         server.frame_written(&rects);
                     }
                 }
@@ -303,7 +308,62 @@ fn main() -> Result<()> {
         } else {
             Duration::from_millis(200)
         };
+        let serve_start = Instant::now();
         server.process(wait.as_micros().max(1000) as i64);
+        stats.served(serve_start.elapsed(), server.clients());
+    }
+}
+
+/// What a capture loop spent its time on, logged every 10 s while clients are connected.
+struct Stats {
+    since: Instant,
+    grabs: u32,
+    grab_time: Duration,
+    changed: u32,
+    tiles: usize,
+    serve_time: Duration,
+}
+
+impl Stats {
+    fn new() -> Self {
+        Self {
+            since: Instant::now(),
+            grabs: 0,
+            grab_time: Duration::ZERO,
+            changed: 0,
+            tiles: 0,
+            serve_time: Duration::ZERO,
+        }
+    }
+
+    fn grab(&mut self, took: Duration) {
+        self.grabs += 1;
+        self.grab_time += took;
+    }
+
+    fn changed(&mut self, tiles: usize) {
+        self.changed += 1;
+        self.tiles += tiles;
+    }
+
+    fn served(&mut self, took: Duration, clients: usize) {
+        self.serve_time += took;
+        let elapsed = self.since.elapsed();
+        if elapsed < Duration::from_secs(10) {
+            return;
+        }
+        if clients > 0 && self.grabs > 0 {
+            tracing::info!(
+                "last {:.0}s: {} grabs, {:.1} ms each, {} changed ({} tiles), {:.0} ms serving",
+                elapsed.as_secs_f64(),
+                self.grabs,
+                self.grab_time.as_secs_f64() * 1000.0 / f64::from(self.grabs),
+                self.changed,
+                self.tiles,
+                self.serve_time.as_secs_f64() * 1000.0,
+            );
+        }
+        *self = Self::new();
     }
 }
 
