@@ -115,6 +115,29 @@ drmvnc logs at info level by default: viewers connecting and leaving, and the sc
 LibVNCServer's own notes and, every 10 seconds while viewers are connected, how long captures take and how much changed.
 Add `Environment=RUST_LOG=debug` to the unit to see them in the journal.
 
+## Not yet supported
+
+Planned, roughly from easiest to hardest:
+
+- **Encryption.** LibVNCServer can speak TLS (VeNCrypt) with OpenSSL or GnuTLS compiled in, and certificates to manage.
+  macOS Screen Sharing would not use it; TigerVNC and Remmina would.
+- **Large cursors.** A cursor shape has to fit LibVNCServer's 32 KB update buffer, about 80x80 pixels once cropped to
+  its visible part; a larger one (a big accessibility cursor, or a high scale factor) is not sent, and viewers draw
+  their own.
+- **Keyboard layouts.** Keys map by US positions. A viewer on another layout sends characters, like `é`, that need the
+  host's layout to place; libxkbcommon could map them.
+- **All monitors as one desktop.** One monitor is shown at a time (`--monitor` picks it). Showing them side by side
+  needs the desktop's logical layout and scaling, which the kernel does not know.
+- **Overlay planes.** A window the compositor scans out on an overlay plane (fullscreen video or games, more often on
+  KWin) is missing from the frame. libdrmtap composes planes through its lower-level packet API, which has no safe Rust
+  wrapper yet.
+- **Clipboard.** Each Wayland session keeps its own clipboard, so copy and paste needs a helper inside the logged-in
+  session talking to drmvnc.
+- **Video encoding.** VNC and LibVNCServer have no H.264; for GPU-encoded video, use RDP.
+
+macOS Screen Sharing negotiates the oldest protocol version (3.3) and zlib with any non-Apple server, so it is slower
+than viewers that use Tight with JPEG, like TigerVNC, RealVNC or noVNC through `--web`.
+
 ## Security
 
 VNC is not encrypted, even with a password, and neither is `--web`'s HTTP: use it on a trusted LAN or through a VPN or
