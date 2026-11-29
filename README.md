@@ -1,68 +1,107 @@
-# kmsvnc
+# drmvnc
 
-A lightweight VNC server for Linux that captures the screen directly from the KMS/DRM framebuffer and forwards input via virtual uinput devices. Works independently of any display server — it operates the same whether X11, Wayland, or nothing at all is running.
+A VNC server for the physical screen, below any desktop session. It shows what someone sitting at the monitor sees, at
+all times: the login screen, the lock screen, a desktop, or a text console, under GNOME, Plasma, any other compositor,
+or none. Keyboard and mouse input go in as if plugged into the machine, so logging in through drmvnc is logging in at
+the monitor.
 
-## Features
+This is how VNC works on Windows, where the server runs as a system service outside every session. On Linux, GNOME's and
+Plasma's VNC servers run inside a user's session and see only that session, so they cannot show the login screen or
+follow the machine from one session to the next. drmvnc runs as a root service from boot instead, and reads the screen
+from the kernel's DRM/KMS output.
 
-- **KMS/DRM screen capture** — reads the GPU framebuffer directly, works without a display server
-- **Dumb buffer fallback** — works with simpledrm, vkms, and other drivers that lack PRIME export
-- **Linux fbdev fallback** — captures from `/dev/fb*` when DRM is unavailable entirely
-- **Minimal RFB protocol** — standard VNC clients (TigerVNC, Remmina, KRDC, etc.) connect out of the box
-- **Virtual touch input** — VNC pointer events are translated to Linux multitouch events via uinput
-- **Virtual keyboard** — VNC key events are mapped from X11 keysyms to Linux input codes
-- **Incremental updates** — 64px tile-based dirty rectangle detection to reduce bandwidth
-- **Pixel format negotiation** — respects client `SetPixelFormat` requests (any bpp/endianness/shifts)
-- **Multiple DRM formats** — XRGB8888, ARGB8888, XBGR8888, ABGR8888, RGB565
-- **VNC authentication** — optional password-based authentication (RFB Security Type 2, DES challenge-response)
+## How it works
 
-## Installation
+| Part   | What it uses                                                                                                                                                                                                                                                                                                |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Screen | [libdrmtap](https://github.com/rustdesk-org/libdrmtap) reads the framebuffer being scanned out to the monitor. Tiled and compressed GPU layouts (AMD, Intel, NVIDIA) are converted through EGL, and 10-bit and HDR formats are reduced to 8 bits. Plain linear framebuffers, as in VMs, are mapped directly |
+| VNC    | [LibVNCServer](https://github.com/LibVNC/libvncserver) 0.9.15, the server library GNOME's and Plasma's VNC servers use: ZRLE, Tight, Hextile, Zlib, desktop resizing, VNC password authentication                                                                                                           |
+| Input  | A virtual keyboard and an absolute mouse through the kernel's `uinput`                                                                                                                                                                                                                                      |
 
-```bash
-cargo install kmsvnc
+LibVNCServer, zlib and libdrmtap are compiled into the binary from pinned sources. The only libraries it loads from the
+system are glibc, libdrm and the graphics driver's EGL and GLES, which have to match the GPU and kernel.
+
+When the screen is blank or off, drmvnc taps Shift to wake it. When the screen changes size or mode, clients that can
+resize are told.
+
+## Requirements
+
+- Linux with DRM/KMS, kernel 5.7 or newer, and glibc 2.35 or newer (Ubuntu 22.04, Debian 12, current Arch, Fedora,
+  openSUSE Tumbleweed and NixOS)
+- the `uinput` kernel module
+- root, for reading another process's framebuffer (`CAP_SYS_ADMIN`) and for `/dev/uinput`
+- x86_64 or aarch64
+
+## Install
+
+Download the release archive for your architecture from [Releases](https://github.com/meop/drmvnc/releases), or with
+[ghpm](https://github.com/meop/ghpm):
+
+```sh
+ghpm add drmvnc
 ```
 
-To build from source, see [BUILDING.md](BUILDING.md).
+Then run it as a system service. A root service must not run a binary a user can overwrite, so copy it somewhere root
+owns:
+
+```sh
+sudo install -m 0755 drmvnc /usr/local/bin/drmvnc
+sudo install -d -m 0700 /etc/drmvnc
+printf '%s\n' 'secret' | sudo tee /etc/drmvnc/password > /dev/null
+sudo chmod 0600 /etc/drmvnc/password
+echo uinput | sudo tee /etc/modules-load.d/drmvnc.conf
+sudo modprobe uinput
+sudo install -m 0644 contrib/drmvnc.service /etc/systemd/system/drmvnc.service
+sudo systemctl enable --now drmvnc
+```
+
+[`contrib/drmvnc.service`](contrib/drmvnc.service) is the unit. On NixOS the graphics driver's libraries live in
+`/run/opengl-driver/lib`, which the unit has to add to `LD_LIBRARY_PATH`; the unit's comments say how.
+
+Keep the desktop from blanking the screen, including at the login screen, or every connection starts with the wake
+delay.
 
 ## Usage
 
-```bash
-# Run as root (simplest)
-sudo $(which kmsvnc)
-
-# Or grant capabilities
-sudo setcap cap_sys_admin+ep $(which kmsvnc)
-sudo usermod -aG input $USER  # for /dev/uinput access (re-login required)
-kmsvnc
+```
+drmvnc [--port 5900] [--listen 0.0.0.0] [--password-file FILE] [--sharing takeover|shared|single]
+       [--fps 30] [--device /dev/dri/cardN]
 ```
 
-Then connect any VNC client to `localhost:5900`.
+| Option            | Meaning                                                                                                                                                                                       |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--port`          | VNC port, 5900 by default                                                                                                                                                                     |
+| `--listen`        | address to listen on; `0.0.0.0`, the default, is every IPv4 and IPv6 address                                                                                                                  |
+| `--password-file` | file whose first line is the VNC password. VNC passwords are 8 characters; longer ones are cut by clients. Without one, anyone who can reach the port gets the screen                         |
+| `--sharing`       | `takeover`, the default: a new viewer disconnects the others, as with RDP. `shared`: every viewer sees and drives the same screen. `single`: later viewers are refused while one is connected |
+| `--fps`           | most frames per second captured while a viewer is connected                                                                                                                                   |
+| `--device`        | a DRM card or fbdev device; the first card showing something by default                                                                                                                       |
 
-### Options
+`RUST_LOG=debug` logs more. While viewers are connected, drmvnc logs every 10 seconds how long captures take and how
+much changed.
 
+## Security
+
+VNC is not encrypted, even with a password: use it on a trusted LAN or through a VPN or ssh tunnel. drmvnc can see and
+control the login screen and every session shown on the monitor.
+
+## Building
+
+```sh
+git clone --recurse-submodules https://github.com/meop/drmvnc
+cd drmvnc
+cargo build --release
 ```
---device <path>      Capture device path: /dev/dri/card*, /dev/fb* (default: auto-detect)
---port <port>        VNC listen port (default: 5900)
---fps <fps>          Capture frame rate (default: 30)
---listen <addr>      Listen address (default: 0.0.0.0)
---password <pass>    Require VNC password authentication (default: no auth)
-```
 
-### Logging
+Building needs cmake, clang (for bindgen), a C compiler, and libdrm's headers. LibVNCServer comes from the
+`crates/libvncserver-sys/libvncserver` submodule, pinned to its 0.9.15 release.
 
-Control log verbosity with the `RUST_LOG` environment variable:
+## Credits and licenses
 
-```bash
-RUST_LOG=info sudo $(which kmsvnc)    # default useful output
-RUST_LOG=debug sudo $(which kmsvnc)   # detailed diagnostics
-```
+drmvnc started as a fork of [kmsvnc](https://github.com/signal-slot/kmsvnc) by Tasuku Suzuki, and keeps its history.
+drmvnc's own code is under the MIT license ([LICENSE](LICENSE)).
 
-## Limitations
-
-- Raw encoding only (no compression — best used on LAN)
-- No encryption (VNC authentication uses DES challenge-response but traffic is unencrypted — use SSH tunneling for security)
-- Uses the first connected display output
-- Clipboard forwarding not implemented
-
-## Troubleshooting
-
-See [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+The release binaries include LibVNCServer, which is under the GNU GPL version 2 or later, so the binaries as a whole are
+distributed under the GPL version 2 or later; its text ships beside them as `COPYING.LibVNCServer`. The corresponding
+source is this repository at the release's tag, with its submodule. libdrmtap is under the MIT license and zlib under
+the zlib license.

@@ -1,0 +1,73 @@
+# AGENTS.md
+
+## After every code change
+
+Run all four — do not skip any:
+
+```sh
+cargo build --release
+cargo test
+cargo fmt --all
+cargo clippy --all-targets -- -D warnings
+```
+
+Markdown is formatted with `deno fmt --line-width 120`.
+
+The build needs cmake, clang (bindgen) and libdrm's headers, and the LibVNCServer submodule checked out
+(`git submodule update --init`). On a host without them, build in a distro container that has them.
+
+## Comments
+
+No comment explains why code does what it does where a unit test can show it: the test is the explanation, and it fails
+when the reasoning stops holding. A comment is only for what no test can show.
+
+## Keeping this file current
+
+Update this file whenever a source file is added, removed or renamed, a dependency is added or compiled in differently,
+or a convention changes — do not wait to be asked. If you notice a discrepancy between this file and the code, fix the
+file immediately.
+
+Update `README.md` when user-visible behavior changes: an option, the unit, what the binary needs from the host.
+
+## What comes from the host
+
+Everything is compiled in except glibc, libgcc, libdrm, and EGL/GLES, which libdrmtap loads at runtime because they are
+the graphics driver. CI's release build checks the binary's shared libraries against that list. A new dependency is
+compiled in from a pinned source, not linked from the host.
+
+The release binaries include LibVNCServer (GPL-2.0-or-later), so they are distributed under the GPL and ship its
+`COPYING`; drmvnc's own code is MIT.
+
+## Publishing
+
+To cut a release: bump `version` in `Cargo.toml` and push to `main`. A version with a pre-release part (`0.2.0-rc.1`) is
+published as a GitHub prerelease; one without, as a release.
+
+The CI pipeline (`.github/workflows/pipeline.yaml`) runs: Version check (skips the release if `v<version>` already
+exists) → Validate (fmt + clippy) and, for x86_64 and aarch64 on Ubuntu 22.04 runners (glibc 2.35, the oldest the
+binaries run on), Test then Build → Publish, which signs `SHA256SUMS`, creates a GPG-signed tag `v<version>` and
+publishes the archives to a public GitHub release. Requires the `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE` repository
+secrets. Never create the tag by hand.
+
+## Layout
+
+| file                      | what it is                                                                                                                                                                                                                                                                         |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/main.rs`             | startup, capture setup and its fallbacks (libdrmtap, then a direct linear map, then fbdev on a machine without DRM), waiting for and waking a blank screen, and the loop: capture between `rfbProcessEvents` calls on one thread, setting capture up again when the screen changes |
+| `src/config.rs`           | the command line, and the sharing modes                                                                                                                                                                                                                                            |
+| `src/vnc.rs`              | the LibVNCServer screen: the framebuffer, listening, password, sharing mode, and the callbacks that hand input to the handler                                                                                                                                                      |
+| `src/frame_diff.rs`       | the 64-pixel tiles that changed since the last frame                                                                                                                                                                                                                               |
+| `src/kms/drmtap.rs`       | capture through libdrmtap: detiled, 8-bit, linear frames from any GPU                                                                                                                                                                                                              |
+| `src/kms/capture.rs`      | capture by mapping a linear framebuffer directly (PRIME or dumb buffer)                                                                                                                                                                                                            |
+| `src/kms/fbdev.rs`        | capture from `/dev/fb*`, used only where there is no DRM card                                                                                                                                                                                                                      |
+| `src/kms/pixel_format.rs` | DRM pixel formats to BGRX, and the tile-by-tile copy that finds what changed                                                                                                                                                                                                       |
+| `src/kms/card.rs`         | opening a DRM card                                                                                                                                                                                                                                                                 |
+| `src/input/keyboard.rs`   | the virtual keyboard: X11 keysyms to Linux key codes, and the Shift tap that wakes the screen                                                                                                                                                                                      |
+| `src/input/pointer.rs`    | the virtual absolute mouse: buttons, wheels, positions scaled to the device's range                                                                                                                                                                                                |
+| `crates/libvncserver-sys` | LibVNCServer 0.9.15 from the `libvncserver` submodule, built by cmake as a static library with zlib (from `libz-sys`), without TLS or crypto libraries, and bindgen's bindings to `rfb/rfb.h`                                                                                      |
+| `contrib/drmvnc.service`  | the systemd unit                                                                                                                                                                                                                                                                   |
+
+## Testing on a real host
+
+drmvnc needs root, a DRM card showing something, and `/dev/uinput`. A run bound to `127.0.0.1` without a password is
+safe to try on a machine in use; a VNC client on the same machine connects to it.

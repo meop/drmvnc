@@ -1,0 +1,27 @@
+[Unit]
+Description=drmvnc: VNC server for the physical screen
+Documentation=https://github.com/meop/drmvnc
+After=systemd-modules-load.service network.target
+Wants=systemd-modules-load.service
+
+[Service]
+Type=exec
+ExecStart=/usr/local/bin/drmvnc --password-file /etc/drmvnc/password
+Restart=on-failure
+RestartSec=2
+# NixOS keeps the graphics driver's libraries out of the usual paths:
+# Environment=LD_LIBRARY_PATH=/run/opengl-driver/lib
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+DevicePolicy=closed
+DeviceAllow=char-drm rw
+DeviceAllow=/dev/uinput rw
+DeviceAllow=char-fb r
+
+[Install]
+WantedBy=multi-user.target
