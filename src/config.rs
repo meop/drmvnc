@@ -49,7 +49,7 @@ pub struct Config {
     pub listen: String,
 
     /// What a new viewer does while another is connected
-    #[arg(long, value_enum, default_value_t = Sharing::Takeover)]
+    #[arg(long, value_enum, default_value_t = Sharing::Shared)]
     pub sharing: Sharing,
 
     /// File holding the VNC password (its first line; VNC uses 8 characters). No password if

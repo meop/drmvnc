@@ -61,7 +61,7 @@
             };
             sharing = lib.mkOption {
               type = lib.types.enum [ "takeover" "shared" "single" ];
-              default = "takeover";
+              default = "shared";
               description = "What a new viewer does while another is connected.";
             };
             web = lib.mkOption {
