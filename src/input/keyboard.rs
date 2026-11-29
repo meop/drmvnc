@@ -325,6 +325,41 @@ mod tests {
         }
     }
 
+    /// Every key of a standard US tenkeyless keyboard (87 keys), by the keysym a client sends.
+    #[test]
+    fn every_tenkeyless_key_maps() {
+        let mut keysyms: Vec<u32> = vec![
+            0xff1b, // Escape
+            0xff61, // Print
+            0xff14, // Scroll_Lock
+            0xff13, // Pause
+            0xff08, // BackSpace
+            0xff09, // Tab
+            0xffe5, // Caps_Lock
+            0xff0d, // Return
+            0xffe1, 0xffe2, // Shift L/R
+            0xffe3, 0xffe4, // Control L/R
+            0xffe9, 0xffea, // Alt L/R
+            0xffeb, 0xffec, // Super L/R
+            0xff67, // Menu
+            0x0020, // space
+            0xff63, 0xff50, 0xff55, // Insert, Home, Page_Up
+            0xffff, 0xff57, 0xff56, // Delete, End, Page_Down
+            0xff51, 0xff52, 0xff53, 0xff54, // arrows
+        ];
+        keysyms.extend(0xffbe..=0xffc9); // F1-F12
+        keysyms.extend(0x30..=0x39); // digits
+        keysyms.extend(0x61..=0x7a); // letters
+        keysyms.extend(b"`-=[]\\;',./".iter().map(|&c| u32::from(c)));
+        assert_eq!(keysyms.len(), 87);
+        for keysym in keysyms {
+            assert!(
+                keysym_to_linux_key(keysym).is_some(),
+                "0x{keysym:04x} unmapped"
+            );
+        }
+    }
+
     #[test]
     fn arrows_and_modifiers_map() {
         use input_linux::sys::*;
