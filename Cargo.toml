@@ -12,12 +12,12 @@ drm-ffi = "0.9"
 drm-fourcc = "2.2"
 rustix = { version = "0.38", features = ["mm"] }
 input-linux = "0.7"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util", "sync", "signal", "time"] }
 clap = { version = "4", features = ["derive"] }
 tracing = "0.1"
 tracing-subscriber = "0.3"
 anyhow = "1"
-des = "0.8"
 libdrmtap = "0.6.1"
-cipher = "0.4"
-rand = "0.9"
+libvncserver-sys = { path = "crates/libvncserver-sys" }
+
+[workspace]
+members = [".", "crates/libvncserver-sys"]

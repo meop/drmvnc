@@ -1,0 +1,16 @@
+[package]
+name = "libvncserver-sys"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "LibVNCServer 0.9.15, compiled from its pinned release and linked statically, with zlib"
+links = "vncserver"
+build = "build.rs"
+
+[dependencies]
+# zlib, compiled from source and linked statically
+libz-sys = { version = "1.1", default-features = false, features = ["static"] }
+
+[build-dependencies]
+cmake = "0.1"
+bindgen = "0.72"

@@ -1,12 +1,15 @@
+use std::path::PathBuf;
+
 use clap::Parser;
 
 #[derive(Parser, Debug)]
 #[command(
     name = "drmvnc",
+    version,
     about = "VNC server for the physical screen, below any desktop session"
 )]
 pub struct Config {
-    /// DRM device path (e.g. /dev/dri/card0). Auto-detects if not specified.
+    /// Capture device: /dev/dri/card* or /dev/fb*. Auto-detects if not given.
     #[arg(short, long)]
     pub device: Option<String>,
 
@@ -18,11 +21,12 @@ pub struct Config {
     #[arg(short, long, default_value_t = 30)]
     pub fps: u32,
 
-    /// VNC listen address
+    /// VNC listen address: 0.0.0.0 for every IPv4 and IPv6 address
     #[arg(short, long, default_value = "0.0.0.0")]
     pub listen: String,
 
-    /// VNC password for authentication (Type 2). No auth if omitted.
+    /// File holding the VNC password (its first line; VNC uses 8 characters). No password if
+    /// omitted.
     #[arg(long)]
-    pub password: Option<String>,
+    pub password_file: Option<PathBuf>,
 }

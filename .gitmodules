@@ -1,0 +1,3 @@
+[submodule "crates/libvncserver-sys/libvncserver"]
+	path = crates/libvncserver-sys/libvncserver
+	url = https://github.com/LibVNC/libvncserver.git

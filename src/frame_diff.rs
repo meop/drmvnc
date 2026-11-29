@@ -14,9 +14,8 @@ pub struct DirtyRect {
 ///
 /// The capture thread sets bits for tiles that changed.
 /// The VNC server drains (reads + clears) accumulated bits to get dirty rects.
-/// Supports up to 512 tiles (e.g., 22×22 tiles for 1408×1408 at 64px tiles).
 pub struct DirtyTiles {
-    bits: [AtomicU64; 8],
+    bits: Vec<AtomicU64>,
     tiles_x: u32,
     tiles_y: u32,
     width: u32,
@@ -27,12 +26,9 @@ impl DirtyTiles {
     pub fn new(width: u32, height: u32) -> Self {
         let tiles_x = width.div_ceil(TILE_SIZE);
         let tiles_y = height.div_ceil(TILE_SIZE);
-        assert!(
-            (tiles_x * tiles_y) as usize <= 512,
-            "Too many tiles ({tiles_x}x{tiles_y}), max 512"
-        );
+        let words = ((tiles_x * tiles_y) as usize).div_ceil(64);
         Self {
-            bits: std::array::from_fn(|_| AtomicU64::new(0)),
+            bits: (0..words).map(|_| AtomicU64::new(0)).collect(),
             tiles_x,
             tiles_y,
             width,
@@ -64,10 +60,11 @@ impl DirtyTiles {
     /// Atomically drain all dirty bits and convert to DirtyRect list.
     pub fn drain_to_rects(&self) -> Vec<DirtyRect> {
         // Atomically swap all words to 0
-        let mut words = [0u64; 8];
-        for (i, w) in words.iter_mut().enumerate() {
-            *w = self.bits[i].swap(0, Ordering::Relaxed);
-        }
+        let words: Vec<u64> = self
+            .bits
+            .iter()
+            .map(|b| b.swap(0, Ordering::Relaxed))
+            .collect();
 
         let mut rects = Vec::new();
         for ty in 0..self.tiles_y {
@@ -88,5 +85,26 @@ impl DirtyTiles {
             }
         }
         rects
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_4k_screen_has_room_for_every_tile() {
+        let dt = DirtyTiles::new(3840, 2160);
+        dt.set_all();
+        assert_eq!(dt.drain_to_rects().len(), 60 * 34);
+        assert!(dt.drain_to_rects().is_empty());
+    }
+
+    #[test]
+    fn edge_tiles_are_cut_to_the_screen() {
+        let dt = DirtyTiles::new(100, 70);
+        dt.set(3);
+        let r = &dt.drain_to_rects()[0];
+        assert_eq!((r.x, r.y, r.width, r.height), (64, 64, 36, 6));
     }
 }
