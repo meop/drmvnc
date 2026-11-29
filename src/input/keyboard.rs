@@ -32,7 +32,7 @@ impl VirtualKeyboard {
         };
 
         handle
-            .create(&id, b"kmsvnc-keyboard", 0, &[])
+            .create(&id, b"drmvnc-keyboard", 0, &[])
             .context("create uinput keyboard device")?;
 
         tracing::info!("Created virtual keyboard");
@@ -40,6 +40,19 @@ impl VirtualKeyboard {
         std::thread::sleep(std::time::Duration::from_millis(100));
 
         Ok(Self { handle })
+    }
+
+    /// Tap Shift, which wakes a blanked screen and types nothing.
+    pub fn wake(&self) -> Result<()> {
+        let shift = Key::LeftShift as u16;
+        let events = [
+            make_event(EV_KEY, shift, 1),
+            make_event(EV_SYN, SYN_REPORT, 0),
+            make_event(EV_KEY, shift, 0),
+            make_event(EV_SYN, SYN_REPORT, 0),
+        ];
+        self.handle.write(&events).context("write wake events")?;
+        Ok(())
     }
 
     /// Process a VNC KeyEvent.

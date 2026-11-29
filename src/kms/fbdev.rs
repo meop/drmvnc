@@ -215,8 +215,15 @@ impl FbdevCapture {
             std::slice::from_raw_parts(base, needed)
         };
 
-        pixel_format::convert_to_bgra_into(dst, raw, self.width, self.height, self.stride, self.format)
-            .map_err(|e| anyhow::anyhow!(e))
+        pixel_format::convert_to_bgra_into(
+            dst,
+            raw,
+            self.width,
+            self.height,
+            self.stride,
+            self.format,
+        )
+        .map_err(|e| anyhow::anyhow!(e))
     }
 
     pub fn capture_frame(&self) -> Result<Vec<u8>> {

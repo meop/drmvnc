@@ -2,8 +2,8 @@ use clap::Parser;
 
 #[derive(Parser, Debug)]
 #[command(
-    name = "kmsvnc",
-    about = "KMS-based VNC server with touch & keyboard input"
+    name = "drmvnc",
+    about = "VNC server for the physical screen, below any desktop session"
 )]
 pub struct Config {
     /// DRM device path (e.g. /dev/dri/card0). Auto-detects if not specified.

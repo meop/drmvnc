@@ -51,8 +51,8 @@ impl DirtyTiles {
     /// Mark all tiles as dirty.
     pub fn set_all(&self) {
         let total = (self.tiles_x * self.tiles_y) as usize;
-        for word in 0..(total / 64) {
-            self.bits[word].store(u64::MAX, Ordering::Relaxed);
+        for word in &self.bits[..total / 64] {
+            word.store(u64::MAX, Ordering::Relaxed);
         }
         let remaining = total % 64;
         if remaining > 0 {

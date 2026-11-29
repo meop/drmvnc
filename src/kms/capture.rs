@@ -212,8 +212,7 @@ impl Capturer {
             // Update fb_key in case it changed (fb_handle recycling detection)
             self.cache[idx].fb_key = fb_key;
             let entry = &self.cache[idx];
-            let raw =
-                unsafe { std::slice::from_raw_parts(entry.ptr.cast::<u8>(), entry.size) };
+            let raw = unsafe { std::slice::from_raw_parts(entry.ptr.cast::<u8>(), entry.size) };
             return self.convert_or_incremental(dst, raw, entry.format, entry.pitch, dirty_tiles);
         }
 
@@ -247,7 +246,12 @@ impl Capturer {
         if let Some(dt) = dirty_tiles {
             if pixel_format::is_direct_copy(format) && dst.len() == expected_size {
                 let changed = pixel_format::copy_rows_incremental(
-                    dst, raw, self.width, self.height, pitch, dt,
+                    dst,
+                    raw,
+                    self.width,
+                    self.height,
+                    pitch,
+                    dt,
                 );
                 return Ok(changed);
             }

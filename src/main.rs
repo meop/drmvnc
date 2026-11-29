@@ -7,7 +7,7 @@ mod vnc;
 use std::fs;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc as std_mpsc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
@@ -17,15 +17,17 @@ use tokio::sync::{mpsc, watch};
 
 use config::Config;
 use frame_diff::DirtyTiles;
+use input::keyboard::VirtualKeyboard;
+use input::pointer::VirtualPointer;
 use kms::capture;
+use kms::drmtap::TapCapture;
 use kms::fbdev::FbdevCapture;
 use vnc::server::{self, InputEvent};
 
 /// A boxed capture function: writes one BGRA frame into the provided buffer.
 /// Returns `true` if a new frame was captured, `false` if unchanged.
 /// `dirty_tiles` is provided for incremental tile-level capture.
-type CaptureFn =
-    Box<dyn FnMut(bool, &mut Vec<u8>, Option<&DirtyTiles>) -> Result<bool> + Send>;
+type CaptureFn = Box<dyn FnMut(bool, &mut Vec<u8>, Option<&DirtyTiles>) -> Result<bool> + Send>;
 
 /// Try to set up DRM capture for a specific card path.
 fn try_drm_capture(path: &str) -> Result<(u32, u32, Vec<u8>, CaptureFn)> {
@@ -56,8 +58,26 @@ fn try_fbdev_capture(path: &str) -> Result<(u32, u32, Vec<u8>, CaptureFn)> {
     Ok((width, height, initial_data, capture_fn))
 }
 
-/// Set up capture with fallback chain: DRM (PRIME/dumb) -> fbdev.
+/// Set up capture through libdrmtap, which reads tiled and compressed GPU scanouts.
+fn try_tap_capture(device: Option<&str>) -> Result<(u32, u32, Vec<u8>, CaptureFn)> {
+    let (mut tap, initial_data) = TapCapture::open(device)?;
+    let (width, height) = tap.size();
+    let capture_fn: CaptureFn = Box::new(move |_force, dst, dt| tap.capture_into(dst, dt));
+    Ok((width, height, initial_data, capture_fn))
+}
+
+/// Set up capture with fallback chain: libdrmtap -> DRM (PRIME/dumb) -> fbdev.
 fn setup_capture(config: &Config) -> Result<(u32, u32, Vec<u8>, CaptureFn)> {
+    let card = config
+        .device
+        .as_deref()
+        .filter(|d| d.starts_with("/dev/dri/"));
+    if config.device.is_none() || card.is_some() {
+        match try_tap_capture(card) {
+            Ok(result) => return Ok(result),
+            Err(e) => tracing::debug!("libdrmtap capture failed: {e:#}"),
+        }
+    }
     if let Some(ref path) = config.device {
         // User specified a device — try as DRM first, then as fbdev
         match try_drm_capture(path) {
@@ -92,6 +112,17 @@ fn setup_capture(config: &Config) -> Result<(u32, u32, Vec<u8>, CaptureFn)> {
         Err(drm_err) => {
             tracing::debug!("DRM auto-detect failed: {drm_err}");
         }
+    }
+
+    // A DRM card's fbdev is the text console's buffer, which a desktop never draws into, so it is
+    // only a fallback on a machine without one.
+    let has_drm = fs::read_dir("/dev/dri")
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e.ok())
+        .any(|e| e.file_name().to_str().is_some_and(|n| n.starts_with("card")));
+    if has_drm {
+        bail!("No DRM card is showing anything yet");
     }
 
     // Fall back to fbdev
@@ -133,7 +164,23 @@ async fn main() -> Result<()> {
 
     check_permissions();
 
-    let (width, height, initial_data, capture_fn) = setup_capture(&config)?;
+    let inputs = Arc::new(Mutex::new(Inputs::new()));
+
+    // A blanked screen has nothing to capture: wake it and try again until it shows something.
+    let mut tries = 0u32;
+    let (width, height, initial_data, capture_fn) = loop {
+        match setup_capture(&config) {
+            Ok(result) => break result,
+            Err(e) => {
+                if tries.is_multiple_of(30) {
+                    tracing::warn!("Nothing to capture yet, waking the screen: {e:#}");
+                }
+                tries += 1;
+                inputs.lock().unwrap().wake();
+                tokio::time::sleep(Duration::from_secs(2)).await;
+            }
+        }
+    };
 
     // Shared dirty tile accumulator between capture thread and VNC server
     let dirty_tiles = Arc::new(DirtyTiles::new(width, height));
@@ -167,7 +214,10 @@ async fn main() -> Result<()> {
     });
 
     // Spawn input handler
-    let input_handle = tokio::spawn(async move { input_loop(&mut input_rx, width, height).await });
+    let input_handle = {
+        let inputs = inputs.clone();
+        tokio::spawn(async move { input_loop(&mut input_rx, inputs, width, height).await })
+    };
 
     // Share password across client tasks
     let password = Arc::new(config.password);
@@ -384,36 +434,50 @@ fn do_capture(
     }
 }
 
-async fn input_loop(input_rx: &mut mpsc::Receiver<InputEvent>, width: u32, height: u32) {
-    let mut touch = match input::touch::VirtualTouchscreen::new(width, height) {
-        Ok(t) => Some(t),
-        Err(e) => {
-            tracing::warn!("Failed to create virtual touchscreen: {e}");
-            tracing::warn!("Touch input will be disabled");
-            None
-        }
-    };
+/// The virtual devices VNC input goes to; either may be missing, without uinput.
+struct Inputs {
+    pointer: Option<VirtualPointer>,
+    keyboard: Option<VirtualKeyboard>,
+}
 
-    let keyboard = match input::keyboard::VirtualKeyboard::new() {
-        Ok(k) => Some(k),
-        Err(e) => {
-            tracing::warn!("Failed to create virtual keyboard: {e}");
-            tracing::warn!("Keyboard input will be disabled");
-            None
-        }
-    };
+impl Inputs {
+    fn new() -> Self {
+        let pointer = VirtualPointer::new()
+            .inspect_err(|e| tracing::warn!("Pointer input disabled: {e:#}"))
+            .ok();
+        let keyboard = VirtualKeyboard::new()
+            .inspect_err(|e| tracing::warn!("Keyboard input disabled: {e:#}"))
+            .ok();
+        Self { pointer, keyboard }
+    }
 
+    fn wake(&self) {
+        if let Some(k) = &self.keyboard {
+            if let Err(e) = k.wake() {
+                tracing::warn!("Wake failed: {e}");
+            }
+        }
+    }
+}
+
+async fn input_loop(
+    input_rx: &mut mpsc::Receiver<InputEvent>,
+    inputs: Arc<Mutex<Inputs>>,
+    width: u32,
+    height: u32,
+) {
     while let Some(event) = input_rx.recv().await {
+        let mut inputs = inputs.lock().unwrap();
         match event {
             InputEvent::Pointer { button_mask, x, y } => {
-                if let Some(ref mut t) = touch {
-                    if let Err(e) = t.handle_pointer(button_mask, x, y) {
-                        tracing::warn!("Touch event error: {e}");
+                if let Some(p) = inputs.pointer.as_mut() {
+                    if let Err(e) = p.handle_pointer(button_mask, x, y, width, height) {
+                        tracing::warn!("Pointer event error: {e}");
                     }
                 }
             }
             InputEvent::Key { down, keysym } => {
-                if let Some(ref k) = keyboard {
+                if let Some(k) = &inputs.keyboard {
                     if let Err(e) = k.handle_key(down, keysym) {
                         tracing::warn!("Key event error: {e}");
                     }

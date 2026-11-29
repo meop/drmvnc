@@ -194,6 +194,7 @@ async fn perform_vnc_auth(stream: &mut TcpStream, password: &str) -> Result<bool
 }
 
 /// Handle a single VNC client connection.
+#[allow(clippy::too_many_arguments)]
 pub async fn handle_client(
     mut stream: TcpStream,
     width: u16,
@@ -350,7 +351,7 @@ pub async fn handle_client(
         .context("read ClientInit")?;
 
     // ServerInit
-    let name = b"kmsvnc";
+    let name = b"drmvnc";
     let mut server_init = Vec::with_capacity(24 + name.len());
     server_init.extend_from_slice(&width.to_be_bytes());
     server_init.extend_from_slice(&height.to_be_bytes());
@@ -410,7 +411,10 @@ pub async fn handle_client(
                 if rects.is_empty() {
                     // Nothing changed — send empty FramebufferUpdate (0 rects)
                     // to satisfy the client's request per RFB protocol
-                    writer.write_all(&[0, 0, 0, 0]).await.context("write empty fb")?;
+                    writer
+                        .write_all(&[0, 0, 0, 0])
+                        .await
+                        .context("write empty fb")?;
                     writer.flush().await.ok();
                     continue;
                 }

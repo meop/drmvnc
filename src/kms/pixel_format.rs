@@ -35,9 +35,7 @@ pub fn copy_rows_incremental(
             let x0 = tx * TILE_SIZE as usize * 4;
             let tw = (TILE_SIZE.min(width - tx as u32 * TILE_SIZE) * 4) as usize;
 
-            if dst[dst_row + x0..dst_row + x0 + tw]
-                != src[src_row + x0..src_row + x0 + tw]
-            {
+            if dst[dst_row + x0..dst_row + x0 + tw] != src[src_row + x0..src_row + x0 + tw] {
                 dst[dst_row + x0..dst_row + x0 + tw]
                     .copy_from_slice(&src[src_row + x0..src_row + x0 + tw]);
                 dirty_tiles.set(ty * tiles_x + tx);
@@ -96,8 +94,8 @@ fn convert_xbgr8888_into(dst: &mut Vec<u8>, src: &[u8], width: u32, height: u32,
             let off = x * 4;
             dst.push(row[off + 2]); // B
             dst.push(row[off + 1]); // G
-            dst.push(row[off]);     // R
-            dst.push(0xFF);         // A
+            dst.push(row[off]); // R
+            dst.push(0xFF); // A
         }
     }
 }
@@ -114,8 +112,8 @@ fn convert_abgr8888_into(dst: &mut Vec<u8>, src: &[u8], width: u32, height: u32,
             let off = x * 4;
             dst.push(row[off + 2]); // B
             dst.push(row[off + 1]); // G
-            dst.push(row[off]);     // R
-            dst.push(0xFF);         // A (force opaque)
+            dst.push(row[off]); // R
+            dst.push(0xFF); // A (force opaque)
         }
     }
 }
@@ -139,7 +137,7 @@ fn convert_rgb565_into(dst: &mut Vec<u8>, src: &[u8], width: u32, height: u32, p
             dst.push((b << 3) | (b >> 2)); // B
             dst.push((g << 2) | (g >> 4)); // G
             dst.push((r << 3) | (r >> 2)); // R
-            dst.push(0xFF);                // A
+            dst.push(0xFF); // A
         }
     }
 }
