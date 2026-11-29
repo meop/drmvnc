@@ -65,7 +65,8 @@ secrets. Never create the tag by hand.
 | `src/input/keyboard.rs`   | the virtual keyboard: X11 keysyms to Linux key codes, and the Shift tap that wakes the screen                                                                                                                                                                                      |
 | `src/input/pointer.rs`    | the virtual absolute mouse: buttons, wheels, positions scaled to the device's range                                                                                                                                                                                                |
 | `crates/libvncserver-sys` | LibVNCServer 0.9.15 from the `libvncserver` submodule, built by cmake as a static library with zlib (from `libz-sys`), without TLS or crypto libraries, and bindgen's bindings to `rfb/rfb.h`                                                                                      |
-| `contrib/drmvnc.service`  | the systemd unit                                                                                                                                                                                                                                                                   |
+| `flake.nix`               | the Nix package, built from source with the submodules, its runpath pointing at NixOS's graphics driver, and the NixOS module `services.drmvnc`                                                                                                                                    |
+| `contrib/drmvnc.service`  | the systemd unit; the NixOS module in `flake.nix` sets up the same one                                                                                                                                                                                                             |
 
 ## Testing on a real host
 

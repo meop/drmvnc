@@ -55,8 +55,36 @@ sudo install -m 0644 contrib/drmvnc.service /etc/systemd/system/drmvnc.service
 sudo systemctl enable --now drmvnc
 ```
 
-[`contrib/drmvnc.service`](contrib/drmvnc.service) is the unit. On NixOS the graphics driver's libraries live in
-`/run/opengl-driver/lib`, which the unit has to add to `LD_LIBRARY_PATH`; the unit's comments say how.
+[`contrib/drmvnc.service`](contrib/drmvnc.service) is the unit.
+
+### NixOS
+
+The release binaries are built for other distros, so on NixOS use the flake, which builds drmvnc from source and has a
+module for the service:
+
+```nix
+{
+  inputs.drmvnc.url = "git+https://github.com/meop/drmvnc?submodules=1";
+
+  outputs = { nixpkgs, drmvnc, ... }: {
+    nixosConfigurations.myhost = nixpkgs.lib.nixosSystem {
+      modules = [
+        drmvnc.nixosModules.default
+        {
+          services.drmvnc = {
+            enable = true;
+            passwordFile = "/etc/drmvnc/password";
+            openFirewall = true;
+          };
+        }
+      ];
+    };
+  };
+}
+```
+
+The module loads `uinput`, enables the graphics stack, and runs the same hardened unit. Its options are `port`,
+`passwordFile`, `sharing` and `openFirewall`. The binary finds the graphics driver in `/run/opengl-driver/lib`.
 
 Keep the desktop from blanking the screen, including at the login screen, or every connection starts with the wake
 delay.

@@ -9,8 +9,6 @@ Type=exec
 ExecStart=/usr/local/bin/drmvnc --password-file /etc/drmvnc/password
 Restart=on-failure
 RestartSec=2
-# NixOS keeps the graphics driver's libraries out of the usual paths:
-# Environment=LD_LIBRARY_PATH=/run/opengl-driver/lib
 NoNewPrivileges=yes
 ProtectHome=yes
 ProtectSystem=strict
