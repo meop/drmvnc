@@ -46,10 +46,14 @@ To cut a release: bump `version` in `Cargo.toml` and push to `main`. A version w
 published as a GitHub prerelease; one without, as a release.
 
 The CI pipeline (`.github/workflows/pipeline.yaml`) runs: Version check (skips the release if `v<version>` already
-exists) → Validate (fmt + clippy) and, for x86_64 and aarch64 on Ubuntu 22.04 runners (glibc 2.35, the oldest the
-binaries run on), Test then Build → Publish, which signs `SHA256SUMS`, creates a GPG-signed tag `v<version>` and
-publishes the archives to a public GitHub release. Requires the `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE` repository
-secrets. Never create the tag by hand.
+exists) → Validate (fmt + clippy) and Target (Test then Build, for x86_64 and aarch64 on Ubuntu 24.04, with a supported
+glibc baseline of 2.39) → Publish, which signs `SHA256SUMS`, creates a GPG-signed tag `v<version>` and publishes the
+archives to a public GitHub release. Requires the `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE` repository secrets. Never
+create the tag by hand.
+
+Compatibility targets are the latest stable major releases of Debian and Rocky Linux, currently Debian 13 and Rocky
+Linux 10. Before raising the release build baseline, check both distros' glibc and host library requirements; retain a
+pinned build image when a newer runner would exceed either target. The runner's compiler can stay current.
 
 ## Layout
 

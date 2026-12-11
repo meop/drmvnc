@@ -45,7 +45,7 @@ jobs:
 
   validate:
     name: Validate
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -73,11 +73,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # the oldest glibc the binaries should run on: 2.35
-          - os: ubuntu-22.04-arm
+          # Ubuntu 24.04 keeps the glibc baseline at 2.39 for Debian 13 and Rocky Linux 10.
+          - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
             artifact: linux-aarch64
-          - os: ubuntu-22.04
+          - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             artifact: linux-x86_64
     runs-on: ${{ matrix.os }}

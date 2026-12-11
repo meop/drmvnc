@@ -29,11 +29,16 @@ resize are told.
 
 ## Requirements
 
-- Linux with DRM/KMS, kernel 5.7 or newer, and glibc 2.35 or newer (Ubuntu 22.04, Debian 12, current Arch, Fedora,
-  openSUSE Tumbleweed and NixOS)
+- Linux with DRM/KMS, kernel 5.7 or newer, and glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Rocky Linux 10, current
+  Arch, Fedora, openSUSE Tumbleweed and NixOS)
 - the `uinput` kernel module
 - root, for reading another process's framebuffer (`CAP_SYS_ADMIN`) and for `/dev/uinput`
 - x86_64 or aarch64
+
+Release binaries target the latest stable major releases of Debian and Rocky Linux. They are built on Ubuntu 24.04,
+whose glibc 2.39 is no newer than Debian 13's 2.41 or Rocky Linux 10's 2.39. Keep the build environment pinned until
+both target distros can run binaries built on its replacement. The graphics driver's EGL/GLES libraries still come from
+the system; the glibc baseline alone does not replace those requirements.
 
 ## Install
 
