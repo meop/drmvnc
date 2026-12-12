@@ -2,8 +2,6 @@
 
 ## After every code change
 
-Run all four — do not skip any:
-
 ```sh
 cargo build --release
 cargo test
@@ -11,24 +9,9 @@ cargo fmt --all
 cargo clippy --all-targets -- -D warnings
 ```
 
-Markdown is formatted with dprint: `dprint fmt`, settings in `dprint.json`; CI runs `dprint check`.
-
 The build needs cmake, nasm (libjpeg-turbo's SIMD), clang (bindgen) and the headers of libdrm, EGL and GLES, and the
 LibVNCServer submodule checked out (`git submodule update --init --recursive`; noVNC is a submodule of LibVNCServer's).
 On a host without them, build in a distro container that has them.
-
-## Comments
-
-No comment explains why code does what it does where a unit test can show it: the test is the explanation, and it fails
-when the reasoning stops holding. A comment is only for what no test can show.
-
-## Keeping this file current
-
-Update this file whenever a source file is added, removed or renamed, a dependency is added or compiled in differently,
-or a convention changes — do not wait to be asked. If you notice a discrepancy between this file and the code, fix the
-file immediately.
-
-Update `README.md` when user-visible behavior changes: an option, the unit, what the binary needs from the host.
 
 ## What comes from the host
 
@@ -42,14 +25,12 @@ The release binaries include LibVNCServer (GPL-2.0-or-later), so they are distri
 
 ## Publishing
 
-To cut a release: bump `version` in `Cargo.toml` and push to `main`. A version with a pre-release part (`0.2.0-rc.1`) is
-published as a GitHub prerelease; one without, as a release.
+To cut a release: bump `version` in `Cargo.toml` and push to `main`.
 
 The CI pipeline (`.github/workflows/pipeline.yaml`) runs: Version check (skips the release if `v<version>` already
 exists) → Validate (fmt + clippy) and Target (Test then Build, for x86_64 and aarch64 on Ubuntu 24.04, with a supported
 glibc baseline of 2.39) → Publish, which signs `SHA256SUMS`, creates a GPG-signed tag `v<version>` and publishes the
-archives to a public GitHub release. Requires the `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE` repository secrets. Never
-create the tag by hand.
+archives to a public GitHub release.
 
 Compatibility targets are the latest stable major releases of Debian and Rocky Linux, currently Debian 13 and Rocky
 Linux 10. Before raising the release build baseline, check both distros' glibc and host library requirements; retain a
