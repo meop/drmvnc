@@ -1,5 +1,4 @@
-//! noVNC, built into the binary: with --web it is written out to a directory LibVNCServer's HTTP server serves, so
-//! a browser opens the screen with nothing else installed.
+//! noVNC, built in and written out for LibVNCServer's HTTP server to serve.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -73,7 +72,6 @@ mod tests {
         assert!(dir.join("novnc/vnc.html").is_file());
         assert!(dir.join("novnc/core/rfb.js").is_file());
         assert!(dir.join("novnc/app/ui.js").is_file());
-        // a second run replaces the first
         write(&dir).unwrap();
         fs::remove_dir_all(&dir).unwrap();
     }

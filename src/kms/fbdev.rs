@@ -196,7 +196,6 @@ impl FbdevCapture {
             _ => 4u32,
         };
 
-        // Compute start offset from xoffset/yoffset
         let start = (self.yoffset as usize) * (self.stride as usize)
             + (self.xoffset as usize) * (bpp as usize);
         let needed = (self.height as usize) * (self.stride as usize);

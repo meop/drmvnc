@@ -10,10 +10,7 @@ pub struct DirtyRect {
     pub height: u16,
 }
 
-/// Lock-free dirty tile accumulator shared between capture and VNC threads.
-///
-/// The capture thread sets bits for tiles that changed.
-/// The VNC server drains (reads + clears) accumulated bits to get dirty rects.
+/// One bit per tile that changed.
 pub struct DirtyTiles {
     bits: Vec<AtomicU64>,
     tiles_x: u32,
@@ -36,7 +33,6 @@ impl DirtyTiles {
         }
     }
 
-    /// Mark a tile as dirty (by tile index).
     #[inline]
     pub fn set(&self, tile_idx: usize) {
         let word = tile_idx / 64;
@@ -44,7 +40,6 @@ impl DirtyTiles {
         self.bits[word].fetch_or(1 << bit, Ordering::Relaxed);
     }
 
-    /// Mark all tiles as dirty.
     pub fn set_all(&self) {
         let total = (self.tiles_x * self.tiles_y) as usize;
         for word in &self.bits[..total / 64] {
@@ -57,9 +52,8 @@ impl DirtyTiles {
         }
     }
 
-    /// Atomically drain all dirty bits and convert to DirtyRect list.
+    /// Clears the bits it returns.
     pub fn drain_to_rects(&self) -> Vec<DirtyRect> {
-        // Atomically swap all words to 0
         let words: Vec<u64> = self
             .bits
             .iter()

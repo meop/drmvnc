@@ -23,8 +23,7 @@ use kms::capture;
 use kms::drmtap::{CursorImage, TapCapture};
 use kms::fbdev::FbdevCapture;
 
-/// A boxed capture function: writes one BGRA frame into the provided buffer.
-/// Returns `true` if a new frame was captured, `false` if unchanged.
+/// Writes one BGRA frame into the buffer; `false` if it is unchanged.
 type CaptureFn = Box<dyn FnMut(bool, &mut Vec<u8>, Option<&DirtyTiles>) -> Result<bool>>;
 
 /// A working capture: the screen's size, its first frame, and how to grab the next.
@@ -56,7 +55,7 @@ fn try_tap_capture(device: Option<&str>, monitor: Option<&str>) -> Result<Captur
     })
 }
 
-/// Set up capture through kmsvnc's own path, which maps linear framebuffers directly.
+/// Set up capture by mapping linear framebuffers directly.
 fn try_drm_capture(path: Option<&str>) -> Result<Capture> {
     let (card, outputs) = match path {
         Some(p) => capture::open_card_path(p)?,
@@ -251,7 +250,7 @@ fn wait_for_capture(config: &Config, inputs: &Inputs) -> Capture {
 }
 
 fn main() -> Result<()> {
-    // RUST_LOG sets the level, info by default; colors only on a terminal, not in the journal
+    // RUST_LOG sets the level, info by default; colors only on a terminal
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -412,7 +411,7 @@ fn frames_per_second(asked: Option<u32>, refresh_hz: Option<u32>) -> u32 {
         .max(1)
 }
 
-/// What a capture loop spent its time on, logged every 10 s at debug level while clients are connected.
+/// What a capture loop spent its time on.
 struct Stats {
     since: Instant,
     grabs: u32,
@@ -465,7 +464,6 @@ impl Stats {
     }
 }
 
-/// Check for required capabilities and permissions, warn early on problems.
 fn check_permissions() {
     if !has_cap_sys_admin() {
         tracing::warn!(

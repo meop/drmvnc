@@ -102,14 +102,12 @@ fn keysym_to_linux_key(keysym: u32) -> Option<u16> {
     use input_linux::sys::*;
 
     let code: i32 = match keysym {
-        // TTY function keys
         0xff08 => KEY_BACKSPACE,
         0xff09 => KEY_TAB,
         0xff0d => KEY_ENTER,
         0xff1b => KEY_ESC,
         0xffff => KEY_DELETE,
 
-        // Cursor control
         0xff50 => KEY_HOME,
         0xff51 => KEY_LEFT,
         0xff52 => KEY_UP,
@@ -120,7 +118,6 @@ fn keysym_to_linux_key(keysym: u32) -> Option<u16> {
         0xff57 => KEY_END,
         0xff63 => KEY_INSERT,
 
-        // Function keys
         0xffbe => KEY_F1,
         0xffbf => KEY_F2,
         0xffc0 => KEY_F3,
@@ -142,7 +139,6 @@ fn keysym_to_linux_key(keysym: u32) -> Option<u16> {
         0xffd0 => KEY_F19,
         0xffd1 => KEY_F20,
 
-        // Modifier keys
         0xffe1 => KEY_LEFTSHIFT,
         0xffe2 => KEY_RIGHTSHIFT,
         0xffe3 => KEY_LEFTCTRL,
@@ -160,7 +156,6 @@ fn keysym_to_linux_key(keysym: u32) -> Option<u16> {
         0xff13 => KEY_PAUSE,
         0xff15 => KEY_SYSRQ,
 
-        // Keypad
         0xffb0 => KEY_KP0,
         0xffb1 => KEY_KP1,
         0xffb2 => KEY_KP2,
@@ -191,15 +186,12 @@ fn keysym_to_linux_key(keysym: u32) -> Option<u16> {
         0xff9e => KEY_KP0,   // KP_Insert
         0xff9f => KEY_KPDOT, // KP_Delete
 
-        // Misc
         0xff14 => KEY_SCROLLLOCK,
         0xff7f => KEY_NUMLOCK,
         0xff61 => KEY_SYSRQ,
 
-        // Space
         0x0020 => KEY_SPACE,
 
-        // Numbers 0-9
         0x0030 => KEY_0,
         0x0031 => KEY_1,
         0x0032 => KEY_2,
@@ -211,7 +203,6 @@ fn keysym_to_linux_key(keysym: u32) -> Option<u16> {
         0x0038 => KEY_8,
         0x0039 => KEY_9,
 
-        // Lowercase letters
         0x0061 => KEY_A,
         0x0062 => KEY_B,
         0x0063 => KEY_C,
@@ -239,7 +230,7 @@ fn keysym_to_linux_key(keysym: u32) -> Option<u16> {
         0x0079 => KEY_Y,
         0x007a => KEY_Z,
 
-        // Uppercase letters (same key codes, shift is separate)
+        // Shift is a key of its own
         0x0041 => KEY_A,
         0x0042 => KEY_B,
         0x0043 => KEY_C,
@@ -301,7 +292,6 @@ fn keysym_to_linux_key(keysym: u32) -> Option<u16> {
         0x002f => KEY_SLASH,      // /
         0x003f => KEY_SLASH,      // ?
 
-        // Editing and misc
         0xff20 => KEY_COMPOSE, // Multi_key
         0xff65 => KEY_UNDO,
         0xff66 => KEY_REDO,
@@ -312,7 +302,6 @@ fn keysym_to_linux_key(keysym: u32) -> Option<u16> {
         0xff80 => KEY_SPACE,   // KP_Space
         0xff89 => KEY_TAB,     // KP_Tab
 
-        // Japanese and Korean keyboards
         0xff22 => KEY_MUHENKAN,
         0xff23 => KEY_HENKAN,
         0xff27 => KEY_KATAKANAHIRAGANA,
@@ -321,7 +310,7 @@ fn keysym_to_linux_key(keysym: u32) -> Option<u16> {
         0xff34 => KEY_HANJA,
         0x00a5 => KEY_YEN,
 
-        // Media, browser and power keys (XF86 keysyms)
+        // XF86 keysyms
         0x1008ff02 => KEY_BRIGHTNESSUP,
         0x1008ff03 => KEY_BRIGHTNESSDOWN,
         0x1008ff11 => KEY_VOLUMEDOWN,
@@ -358,8 +347,7 @@ fn keysym_to_linux_key(keysym: u32) -> Option<u16> {
 mod tests {
     use super::*;
 
-    /// Arrows and modifiers were mapped but missing from the device's key list, so the kernel
-    /// dropped them: every keysym the map knows must land on a registered code.
+    /// The kernel drops a key the device did not register.
     #[test]
     fn every_mapped_key_is_registered() {
         for keysym in (0x20..=0xff)

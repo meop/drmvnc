@@ -10,9 +10,8 @@ use input_linux::{
 /// device never has to be recreated when the screen changes size.
 pub const AXIS_MAX: i32 = 32767;
 
-/// Virtual absolute mouse backed by uinput: left, middle and right buttons and both wheels.
 /// With absolute axes and mouse buttons but no touch or pen bits, libinput treats it as an
-/// absolute pointer, the way it does a VM's tablet device.
+/// absolute pointer.
 pub struct VirtualPointer {
     handle: UInputHandle<std::fs::File>,
     buttons: u8,
@@ -110,7 +109,6 @@ impl Drop for VirtualPointer {
     }
 }
 
-/// Scale a pixel position on an axis of `size` pixels into the device's range.
 pub fn scale(pos: u16, size: u32) -> i32 {
     if size <= 1 {
         return 0;
@@ -119,8 +117,7 @@ pub fn scale(pos: u16, size: u32) -> i32 {
     (pos as u64 * AXIS_MAX as u64 / (size as u64 - 1)) as i32
 }
 
-/// The events for one RFB pointer message: the move, buttons that changed, and a wheel step for
-/// each wheel bit newly pressed (clients send each step as a press and a release).
+/// One wheel step per wheel bit newly pressed: clients send each step as a press and a release.
 fn pointer_events(
     old: u8,
     new: u8,

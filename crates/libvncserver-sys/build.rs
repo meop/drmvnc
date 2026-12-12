@@ -6,8 +6,7 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=wrapper.h");
 
-    // libjpeg-turbo from its pinned release, static, with its SIMD encoders (REQUIRE_SIMD fails the build rather than
-    // quietly making a slow one): Tight's JPEG mode, the lightest encoding for photos, video and slow links
+    // REQUIRE_SIMD fails the build rather than quietly making a slow one
     let jpeg_src = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap()).join("libjpeg-turbo");
     let mut jpeg = cmake::Config::new(&jpeg_src);
     for (key, value) in [
@@ -30,8 +29,7 @@ fn main() {
     let z_root = PathBuf::from(env::var("DEP_Z_ROOT").expect("libz-sys did not build zlib"));
     let z_include = env::var("DEP_Z_INCLUDE").expect("libz-sys gave no include path");
 
-    // Only what a server on a LAN needs: zlib's and JPEG's encodings, threads, IPv6, websockets for noVNC. No TLS or crypto
-    // library (VNC password auth uses LibVNCServer's own DES), no examples, tests or clients.
+    // No TLS or crypto library: VNC password auth uses LibVNCServer's own DES.
     let mut cfg = cmake::Config::new(&src);
     for (key, value) in [
         ("BUILD_SHARED_LIBS", "OFF"),

@@ -7,13 +7,7 @@ pub fn is_direct_copy(format: DrmFourcc) -> bool {
     matches!(format, DrmFourcc::Xrgb8888 | DrmFourcc::Argb8888)
 }
 
-/// Incremental copy for direct-copy formats (XRGB8888/ARGB8888).
-/// Compares mmap `src` with `dst` (previous frame) in row-first order,
-/// reading mmap sequentially left-to-right within each row. This access
-/// pattern is critical for uncached GPU mmap where bus burst efficiency
-/// depends on sequential reads.
-/// Only copies tile segments that differ. Sets dirty bits in `dirty_tiles`.
-/// Returns true if any tile changed.
+/// Reads `src` row by row, left to right: uncached GPU mmap is fast only for sequential reads.
 pub fn copy_rows_incremental(
     dst: &mut [u8],
     src: &[u8],
@@ -47,7 +41,6 @@ pub fn copy_rows_incremental(
 }
 
 /// Convert raw framebuffer pixels to BGRA8888 format into a caller-provided buffer.
-/// The buffer is cleared and resized as needed.
 pub fn convert_to_bgra_into(
     dst: &mut Vec<u8>,
     src: &[u8],
@@ -83,7 +76,6 @@ fn copy_rows_into(dst: &mut Vec<u8>, src: &[u8], width: u32, height: u32, pitch:
 }
 
 /// XBGR8888: memory layout [R, G, B, X] per pixel (little-endian u32 = 0xXXBBGGRR)
-/// Output BGRA: [B, G, R, 0xFF]
 fn convert_xbgr8888_into(dst: &mut Vec<u8>, src: &[u8], width: u32, height: u32, pitch: u32) {
     let total = (width * height * 4) as usize;
     dst.clear();
@@ -101,7 +93,7 @@ fn convert_xbgr8888_into(dst: &mut Vec<u8>, src: &[u8], width: u32, height: u32,
 }
 
 /// ABGR8888: memory layout [R, G, B, A] per pixel (little-endian u32 = 0xAABBGGRR)
-/// Output BGRA: [B, G, R, 0xFF] (force opaque -- VNC has no alpha channel)
+/// Output is opaque: VNC has no alpha channel.
 fn convert_abgr8888_into(dst: &mut Vec<u8>, src: &[u8], width: u32, height: u32, pitch: u32) {
     let total = (width * height * 4) as usize;
     dst.clear();
@@ -113,13 +105,12 @@ fn convert_abgr8888_into(dst: &mut Vec<u8>, src: &[u8], width: u32, height: u32,
             dst.push(row[off + 2]); // B
             dst.push(row[off + 1]); // G
             dst.push(row[off]); // R
-            dst.push(0xFF); // A (force opaque)
+            dst.push(0xFF); // A
         }
     }
 }
 
 /// RGB565: memory layout [GGGBBBBB, RRRRRGGG] per pixel (little-endian u16)
-/// Output BGRA
 fn convert_rgb565_into(dst: &mut Vec<u8>, src: &[u8], width: u32, height: u32, pitch: u32) {
     let total = (width * height * 4) as usize;
     dst.clear();

@@ -130,10 +130,6 @@ fn probe_outputs(card: &Card) -> Result<Vec<ActiveOutput>> {
     Ok(outputs)
 }
 
-// ---------------------------------------------------------------------------
-// Persistent DRM capturer with mmap cache
-// ---------------------------------------------------------------------------
-
 const MAX_CACHE_ENTRIES: usize = 4;
 
 struct CachedBuffer {
@@ -177,13 +173,7 @@ impl Capturer {
         }
     }
 
-    /// Capture a frame into a caller-provided buffer.
     /// Returns `true` if a new frame was captured, `false` if unchanged.
-    ///
-    /// When `dirty_tiles` is provided AND the buffer already contains a previous
-    /// frame (same size), uses incremental tile-by-tile copy for direct-copy
-    /// formats (XRGB8888/ARGB8888). Only changed tiles are copied and marked
-    /// dirty, avoiding the full-frame memcpy + separate memcmp.
     pub fn capture_into(
         &mut self,
         dst: &mut Vec<u8>,
@@ -197,31 +187,25 @@ impl Capturer {
         let fb_handle = crtc_info.framebuffer().unwrap_or(self.default_fb);
         let fb_key = u32::from(fb_handle);
 
-        // Skip capture if fb_handle hasn't changed (same page-flip buffer)
         if !force && self.last_fb_key == Some(fb_key) {
             return Ok(false);
         }
         self.last_fb_key = Some(fb_key);
 
-        // Get the current GEM handle (the true identity of the buffer)
+        // One fb_handle can map to rotating GEM objects, so the GEM handle identifies the buffer.
         let current_gem = self.get_gem_handle(fb_handle)?;
 
-        // Cache lookup by GEM handle — supports double/triple buffering where
-        // the same fb_handle maps to rotating GEM objects.
         if let Some(idx) = self.cache.iter().position(|e| e.gem_handle == current_gem) {
-            // Update fb_key in case it changed (fb_handle recycling detection)
             self.cache[idx].fb_key = fb_key;
             let entry = &self.cache[idx];
             let raw = unsafe { std::slice::from_raw_parts(entry.ptr.cast::<u8>(), entry.size) };
             return self.convert_or_incremental(dst, raw, entry.format, entry.pitch, dirty_tiles);
         }
 
-        // Cache miss — map the buffer
         let entry = self.map_buffer(fb_handle)?;
         let raw = unsafe { std::slice::from_raw_parts(entry.ptr.cast::<u8>(), entry.size) };
         let result = self.convert_full(dst, raw, entry.format, entry.pitch, dirty_tiles);
 
-        // Evict oldest entry if cache is full
         if self.cache.len() >= MAX_CACHE_ENTRIES {
             let evicted = self.cache.remove(0);
             self.evict_entry(evicted);
@@ -231,7 +215,6 @@ impl Capturer {
         result
     }
 
-    /// Try incremental copy if possible, otherwise fall back to full copy.
     fn convert_or_incremental(
         &self,
         dst: &mut Vec<u8>,
@@ -242,7 +225,6 @@ impl Capturer {
     ) -> Result<bool> {
         let expected_size = (self.width * self.height * 4) as usize;
 
-        // Incremental path: direct-copy format + warm buffer + dirty_tiles available
         if let Some(dt) = dirty_tiles {
             if pixel_format::is_direct_copy(format) && dst.len() == expected_size {
                 let changed = pixel_format::copy_rows_incremental(
@@ -257,7 +239,6 @@ impl Capturer {
             }
         }
 
-        // Full copy fallback
         self.convert_full(dst, raw, format, pitch, dirty_tiles)
     }
 
@@ -311,7 +292,7 @@ impl Capturer {
     }
 
     fn map_buffer(&mut self, fb_handle: framebuffer::Handle) -> Result<CachedBuffer> {
-        // Try FB2 first (gives pixel format), latch choice after first success/failure
+        // FB2 gives the pixel format; the choice is kept after the first try
         match self.use_fb2 {
             Some(true) | None => match self.map_fb2(fb_handle) {
                 Ok(entry) => {
@@ -397,7 +378,7 @@ impl Capturer {
         let size = (self.height as usize) * (pitch as usize);
         let fb_key = u32::from(fb_handle);
 
-        // Try PRIME first, latch choice after first success/failure
+        // The choice is kept after the first try
         match self.use_prime {
             Some(true) | None => {
                 match self.map_prime_cached(fb_key, gem_handle, size, format, pitch) {

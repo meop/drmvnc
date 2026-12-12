@@ -64,8 +64,7 @@ impl Server {
             sharing,
             web,
         } = options;
-        // LibVNCServer's own notes (each encoding a client offers that it lacks, per-client statistics) are debug
-        // detail; its errors print regardless
+        // LibVNCServer's notes are debug detail; its errors print regardless
         unsafe { rfb::rfbLogEnable(c_int::from(tracing::enabled!(tracing::Level::DEBUG))) };
         let screen = unsafe {
             rfb::rfbGetScreen(
@@ -124,8 +123,7 @@ impl Server {
                     listen6 = Some(text);
                 }
             }
-            // The web page and noVNC come over HTTP on their own port; noVNC's websocket then reaches the VNC port,
-            // which takes websocket and plain VNC connections alike.
+            // noVNC's websocket reaches the VNC port, which takes websocket and plain VNC alike.
             if let Some((dir, http_port)) = &web {
                 let dir = CString::new(dir.to_string_lossy().into_owned())?;
                 s.httpDir = dir.as_ptr().cast_mut();

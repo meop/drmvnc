@@ -19,8 +19,7 @@ impl Card {
     pub fn open(path: &str) -> std::io::Result<Self> {
         let file = OpenOptions::new().read(true).write(true).open(path)?;
         let card = Card(file);
-        // Release DRM master so other apps (e.g. EGLFS) can acquire it.
-        // kmsvnc only reads framebuffers and doesn't need master privileges.
+        // Capture only reads framebuffers; holding master would keep it from the compositor.
         let _ = card.release_master_lock();
         Ok(card)
     }
