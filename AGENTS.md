@@ -53,7 +53,8 @@ create the tag by hand.
 
 Compatibility targets are the latest stable major releases of Debian and Rocky Linux, currently Debian 13 and Rocky
 Linux 10. Before raising the release build baseline, check both distros' glibc and host library requirements; retain a
-pinned build image when a newer runner would exceed either target. The runner's compiler can stay current.
+pinned build image when a newer runner would exceed either target. The runner's compiler can stay current. General
+validation uses `ubuntu-latest`; both native release/test targets stay on Ubuntu 24.04 to cover that baseline.
 
 ## Layout
 
