@@ -37,6 +37,11 @@ Linux 10. Before raising the release build baseline, check both distros' glibc a
 pinned build image when a newer runner would exceed either target. The runner's compiler can stay current. General
 validation uses `ubuntu-latest`; both native release/test targets stay on Ubuntu 24.04 to cover that baseline.
 
+## Capture recovery
+
+Fallback capture keeps serving viewers while the capture loop retries libdrmtap. Once libdrmtap returns a frame, it
+replaces the framebuffer on the same VNC connection.
+
 ## Layout
 
 | file                      | what it is                                                                                                                                                                                                                                                                                                  |

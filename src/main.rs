@@ -36,6 +36,7 @@ struct Capture {
     refresh_hz: Option<u32>,
     /// The hardware cursor, where the capture can read it.
     cursor: Option<Box<dyn FnMut() -> Option<CursorImage>>>,
+    retry_tap: bool,
 }
 
 /// Set up capture through libdrmtap, which reads tiled and compressed GPU scanouts, and the cursor.
@@ -52,6 +53,7 @@ fn try_tap_capture(device: Option<&str>, monitor: Option<&str>) -> Result<Captur
         grab: Box::new(move |_force, dst, dt| tap.borrow_mut().capture_into(dst, dt)),
         refresh_hz,
         cursor: Some(Box::new(move || cursor_tap.borrow_mut().cursor())),
+        retry_tap: false,
     })
 }
 
@@ -75,11 +77,12 @@ fn try_drm_capture(path: Option<&str>) -> Result<Capture> {
         grab: Box::new(move |force, dst, dt| capturer.capture_into(dst, force, dt)),
         refresh_hz: None,
         cursor: None,
+        retry_tap: true,
     })
 }
 
 /// Set up capture for a specific fbdev device.
-fn try_fbdev_capture(path: &str) -> Result<Capture> {
+fn try_fbdev_capture(path: &str, retry_tap: bool) -> Result<Capture> {
     let fbdev = FbdevCapture::open(path)?;
     let (width, height) = (fbdev.width(), fbdev.height());
     let first = fbdev.capture_frame()?;
@@ -96,6 +99,7 @@ fn try_fbdev_capture(path: &str) -> Result<Capture> {
         }),
         refresh_hz: None,
         cursor: None,
+        retry_tap,
     })
 }
 
@@ -119,17 +123,22 @@ fn setup_capture(device: Option<&str>, monitor: Option<&str>) -> Result<Capture>
         return try_tap_capture(card, monitor);
     }
     if device.is_none() || card.is_some() {
-        match try_tap_capture(card, None) {
+        let tap_error = match try_tap_capture(card, None) {
             Ok(c) => return Ok(c),
-            Err(e) => tracing::debug!("libdrmtap capture failed: {e:#}"),
-        }
+            Err(e) => e,
+        };
         match try_drm_capture(card) {
-            Ok(c) => return Ok(c),
-            Err(e) => tracing::debug!("DRM capture failed: {e:#}"),
+            Ok(c) => {
+                tracing::info!(
+                    "Using direct DRM capture while libdrmtap is unavailable: {tap_error:#}"
+                );
+                return Ok(c);
+            }
+            Err(e) => tracing::debug!("DRM capture failed: {e:#}; libdrmtap: {tap_error:#}"),
         }
     }
     if let Some(path) = device.filter(|d| !d.starts_with("/dev/dri/")) {
-        return try_fbdev_capture(path);
+        return try_fbdev_capture(path, false);
     }
     // A DRM card's fbdev is the text console's buffer, which a desktop never draws into, so it is
     // only a fallback on a machine without one.
@@ -143,7 +152,7 @@ fn setup_capture(device: Option<&str>, monitor: Option<&str>) -> Result<Capture>
     fbs.sort_by_key(|e| e.file_name());
     for entry in &fbs {
         let path = entry.path();
-        match try_fbdev_capture(&path.to_string_lossy()) {
+        match try_fbdev_capture(&path.to_string_lossy(), true) {
             Ok(c) => return Ok(c),
             Err(e) => tracing::debug!("fbdev {} failed: {e:#}", path.display()),
         }
@@ -318,10 +327,19 @@ fn main() -> Result<()> {
     let mut dirty = DirtyTiles::new(cap.width, cap.height);
     let mut failing_since: Option<Instant> = None;
     let mut last_wake = Instant::now();
+    let mut next_tap_attempt = None;
     let mut stats = Stats::new();
     loop {
         let start = Instant::now();
-        if server.clients() > 0 {
+        let mut replacement = None;
+        let has_viewers = server.clients() > 0;
+        if !has_viewers {
+            next_tap_attempt = None;
+        } else if cap.retry_tap && next_tap_attempt.is_none_or(|next| start >= next) {
+            replacement = try_tap_capture(config.device.as_deref(), config.monitor.as_deref()).ok();
+            next_tap_attempt = Some(Instant::now() + Duration::from_secs(2));
+        }
+        if replacement.is_none() && has_viewers {
             let grab_start = Instant::now();
             let grabbed = (cap.grab)(false, server.frame_mut(), Some(&dirty));
             stats.grab(grab_start.elapsed());
@@ -368,15 +386,8 @@ fn main() -> Result<()> {
                         failing_since = Some(start);
                     }
                     match setup_capture(config.device.as_deref(), config.monitor.as_deref()) {
-                        Ok(mut c) => {
-                            tracing::info!("Capturing again at {}x{}", c.width, c.height);
-                            let frame = std::mem::take(&mut c.first);
-                            dirty = DirtyTiles::new(c.width, c.height);
-                            server.resize(c.width, c.height, frame);
-                            cap = c;
-                            frame_time = self::frame_time(&config, &cap);
-                            cursor = cursor::Tracker::default();
-                            failing_since = None;
+                        Ok(c) => {
+                            replacement = Some(c);
                         }
                         Err(_) if last_wake.elapsed() >= Duration::from_secs(2) => {
                             inputs.borrow().wake();
@@ -386,6 +397,16 @@ fn main() -> Result<()> {
                     }
                 }
             }
+        }
+        if let Some(mut c) = replacement {
+            tracing::info!("Capturing at {}x{}", c.width, c.height);
+            let frame = std::mem::take(&mut c.first);
+            dirty = DirtyTiles::new(c.width, c.height);
+            server.resize(c.width, c.height, frame);
+            cap = c;
+            frame_time = self::frame_time(&config, &cap);
+            cursor = cursor::Tracker::default();
+            failing_since = None;
         }
         let wait = if server.clients() > 0 {
             frame_time.saturating_sub(start.elapsed())

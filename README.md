@@ -126,6 +126,10 @@ drmvnc logs at info level by default: viewers connecting and leaving, and the sc
 LibVNCServer's own notes and, every 10 seconds while viewers are connected, how long captures take and how much changed.
 Add `Environment=RUST_LOG=debug` to the unit to see them in the journal.
 
+If drmvnc starts before libdrmtap can capture the screen, it can serve a fallback frame while the display starts. While
+using a fallback, it retries libdrmtap when the first viewer connects and every two seconds while viewers remain
+connected. When libdrmtap becomes available, capture switches without disconnecting viewers.
+
 ## Not yet supported
 
 What common VNC viewers use and drmvnc lacks:
