@@ -57,10 +57,8 @@ The release binaries include LibVNCServer (GPL-2.0-or-later), so they are distri
 
 ## Publishing
 
-The version is `version` in `Cargo.toml`. CI (`.github/workflows/pipeline.yaml`) tags and publishes a version with no
-tag yet: from `main` for a release, from an `rc-` branch for a pre-release. Version check, then Validate (fmt, dprint,
-clippy) and Target (test, then build, for x86_64 and aarch64 on Ubuntu 24.04), then Publish: signed `SHA256SUMS`, a
-GPG-signed `v<version>` tag, a public GitHub release.
-
-Release binaries target the latest stable Debian and Rocky Linux, built on Ubuntu 24.04 for its glibc 2.39. Read
-DESIGN.md, "Decisions", before raising that baseline.
+Releases follow the `git` skill: the version bump goes in the commit with the change, CI tags and publishes a version
+that has no tag yet, a stable version from `main` and a pre-release version only from its `rc-<version>` branch. Here
+the version is `version` in `Cargo.toml`, and a release is signed binaries for x86_64 and aarch64, built on Ubuntu 24.04
+for its glibc 2.39 so they run on the latest stable Debian and Rocky Linux. Read DESIGN.md, "Decisions", before raising
+that baseline.
